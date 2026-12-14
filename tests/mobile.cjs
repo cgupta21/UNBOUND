@@ -4,7 +4,10 @@ const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 async function main() {
   const browser = await chromium.launch({
-    channel: 'msedge',
+    ...(process.env.CI || process.env.UNBOUND_BROWSER === 'chromium'
+      ? {}
+      : { channel: process.env.UNBOUND_BROWSER || 'msedge' }),
+    headless: true,
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   try {

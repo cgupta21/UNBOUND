@@ -1,5 +1,7 @@
 # UNBOUND
 
+[![CI](https://github.com/cgupta21/UNBOUND/actions/workflows/ci.yml/badge.svg)](https://github.com/cgupta21/UNBOUND/actions/workflows/ci.yml)
+
 _No Rules. No Limits. Your World._
 
 [Play UNBOUND in your browser](https://cgupta21.github.io/UNBOUND/)
@@ -29,9 +31,10 @@ Open **UNBOUND.html** for offline play. Edit the game files in **src/**, then re
 ```sh
 npm install
 npm run build
-npm test
 npm run format
 npm run format:check
+npm run test:world
+npm run test:all
 ```
 
-You can also run `node build.cjs` and `node --test tests/world.test.cjs` directly. GitHub Pages serves **docs/index.html** from **main**. The browser playthrough in **tests/browser.cjs** uses Playwright with Microsoft Edge. Set **UNBOUND_PLAYWRIGHT** to the installed Playwright module path if it is outside the normal Node module search path.
+Individual browser suites (`test:browser`, `test:mouse`, `test:mobile`, `test:map`, `test:fleet`, `test:skyline`, `test:chase`) run against Microsoft Edge locally and headless Chromium in CI (`CI=true` or `UNBOUND_BROWSER=chromium`). You can also run `node build.cjs` and `node --test tests/world.test.cjs` directly. GitHub Pages serves **docs/index.html** from **main**. Set **UNBOUND_PLAYWRIGHT** if overriding the installed Playwright module path.

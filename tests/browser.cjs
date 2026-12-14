@@ -9,7 +9,9 @@ const url = pathToFileURL(path.resolve(__dirname, '../UNBOUND.html')).href;
 const captures = process.env.UNBOUND_CAPTURES || os.tmpdir();
 async function main() {
   const browser = await chromium.launch({
-    channel: 'msedge',
+    ...(process.env.CI || process.env.UNBOUND_BROWSER === 'chromium'
+      ? {}
+      : { channel: process.env.UNBOUND_BROWSER || 'msedge' }),
     headless: true,
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });

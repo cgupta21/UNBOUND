@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UNBOUND_CAPTURES: ${{ runner.temp }}/unbound-captures
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check code formatting
+        run: npm run format:check
+
+      - name: Check JavaScript syntax
+        run: |
+          for file in build.cjs src/*.js tests/*.cjs; do
+            node --check "$file"
+          done
+
+      - name: Build HTML bundles
+        run: npm run build
+
+      - name: Verify generated HTML synchronization
+        run: |
+          cmp -s UNBOUND.html docs/index.html
+          git diff --exit-code UNBOUND.html docs/index.html
+
+      - name: Run world tests
+        run: npm run test:world
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Prepare browser capture directory
+        run: mkdir -p "$UNBOUND_CAPTURES"
+
+      - name: Run desktop browser suite
+        run: npm run test:browser
+
+      - name: Run mouse steering tests
+        run: npm run test:mouse
+
+      - name: Run mobile touch tests
+        run: npm run test:mobile
+
+      - name: Run city map tests
+        run: npm run test:map
+
+      - name: Run fleet tests
+        run: npm run test:fleet
+
+      - name: Run skyline tests
+        run: npm run test:skyline
+
+      - name: Run chase layout tests
+        run: npm run test:chase
+
+      - name: Collect browser failure diagnostics
+        if: failure()
+        run: |
+          mkdir -p ci-diagnostics
+          cp -r "$UNBOUND_CAPTURES"/. ci-diagnostics/ 2>/dev/null || true
+          cp -r chase-captures/. ci-diagnostics/ 2>/dev/null || true
+          cp /tmp/unbound-*.jpg /tmp/unbound-*.png ci-diagnostics/ 2>/dev/null || true
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failure-diagnostics
+          path: ci-diagnostics/
+          retention-days: 7
+          if-no-files-found: ignore

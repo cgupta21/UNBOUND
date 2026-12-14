@@ -6,10 +6,20 @@
   "scripts": {
     "build": "node build.cjs",
     "test": "node --test tests/world.test.cjs",
+    "test:world": "node --test tests/world.test.cjs",
+    "test:browser": "node tests/browser.cjs",
+    "test:mouse": "node tests/mouse.cjs",
+    "test:mobile": "node tests/mobile.cjs",
+    "test:map": "node tests/map.cjs",
+    "test:fleet": "node tests/fleet.cjs",
+    "test:skyline": "node tests/skyline.cjs",
+    "test:chase": "node tests/chase-layout.cjs",
+    "test:all": "npm run test:world && npm run test:browser && npm run test:mouse && npm run test:mobile && npm run test:map && npm run test:fleet && npm run test:skyline && npm run test:chase",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "playwright": "1.66.0",
     "prettier": "3.10.3"
   }
 }

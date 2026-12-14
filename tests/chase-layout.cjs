@@ -4,7 +4,10 @@ const assert = require('node:assert/strict'),
   { pathToFileURL } = require('node:url');
 (async () => {
   const b = await chromium.launch({
-    channel: 'msedge',
+    ...(process.env.CI || process.env.UNBOUND_BROWSER === 'chromium'
+      ? {}
+      : { channel: process.env.UNBOUND_BROWSER || 'msedge' }),
+    headless: true,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   try {
