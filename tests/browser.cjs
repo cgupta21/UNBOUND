@@ -254,6 +254,7 @@ async function main() {
       const original = AudioContext.prototype.createOscillator;
       window.sources = [];
       AudioContext.prototype.createOscillator = function () {
+        window.audioCtx = this;
         const osc = original.call(this);
         window.sources.push(osc);
         return osc;
@@ -267,6 +268,7 @@ async function main() {
     });
     await escape.goto(url);
     await escape.locator('#begin').click();
+    await escape.waitForFunction(() => window.audioCtx?.state === 'running');
     await escape.evaluate(() => window.advance(4));
     await escape.waitForFunction(
       () =>
