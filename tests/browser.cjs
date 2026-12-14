@@ -268,7 +268,12 @@ async function main() {
     await escape.goto(url);
     await escape.locator('#begin').click();
     await escape.evaluate(() => window.advance(4));
-    await escape.waitForTimeout(160);
+    await escape.waitForFunction(
+      () =>
+        window.sources.filter(
+          o => o.type === 'triangle' && o.frequency.value > 450 && o.frequency.value < 1100
+        ).length === 2
+    );
     assert.equal(
       await escape.evaluate(
         () =>
