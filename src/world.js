@@ -166,15 +166,15 @@ const PC = (() => {
     toggleCar(){
       const p=this.player,v=this.vehicle;if(this.inside)return false;
       if(v?.heli&&v.alt>.05){this.notify('Land before exiting','Hold C over clear ground.');return false}
-      if(v?.boat){const unit=this.nearbyPatrolBoat();if(unit&&!v.policeBoat)return this.takePoliceBoat(unit);if(v.x< -47){this.notify('Return to shore','Bring the boat alongside the beach to disembark.');return false}v.speed=0;Object.assign(p,{car:null,x:-39,z:v.z,h:Math.PI/2});this.dirty=true;return true}
+      if(v?.boat){const unit=this.nearbyPatrolBoat();if(unit&&!v.policeBoat)return this.takePoliceBoat(unit);if(v.x< -47){this.notify('Return to shore','Bring the boat alongside the beach to disembark.');return false}v.speed=0;v.steer=0;Object.assign(p,{car:null,x:-39,z:v.z,h:Math.PI/2});this.dirty=true;return true}
       if(v){v.speed=0;
         const spots=[-1,1,-1.6,1.6,-2,2].map(n=>({x:v.x+Math.cos(v.h)*2.1*n,z:v.z+Math.sin(v.h)*2.1*n}));const s=spots.find(s=>allowed(s,.4)&&![...this.traffic,...this.cars].some(c=>c!==v&&dist(c,s)<1.55));if(!s){this.notify('Find room to open the door');return false}
-        v.speed=0;Object.assign(p,s,{car:null});this.dirty=true;return true
+        v.speed=0;v.steer=0;Object.assign(p,s,{car:null});this.dirty=true;return true
       }
       let c=this.nearestCar();if(!c){this.notify('Walk closer to a vehicle');return false}
       if(c===this.harborBoat||this.marine.includes(c))return this.takePoliceBoat(c);
       if(this.traffic.includes(c))c=this.takeTraffic(c);
-      Object.assign(p,{x:c.x,z:c.z,h:c.h,car:c.id});this.dirty=true;return true
+      c.steer=0;Object.assign(p,{x:c.x,z:c.z,h:c.h,car:c.id});this.dirty=true;return true
     }
     interact(){const p=this.player,o=this.objective();if(o&&dist(p,o)<(o.mode==='foot'?4:10.5)){this.advance();return}
       if(!this.vehicle){const i=film.findIndex((f,i)=>!this.found.includes(i)&&dist(f,p)<3.5);if(i>=0){this.found.push(i);this.money+=50;this.dirty=true;this.notify('Film roll recovered',this.found.length+' / 5   ·   +$50');return}
@@ -388,7 +388,7 @@ const PC = (() => {
       if(this.busted)return;
       if(this.inside){this.time+=dt;if(this.alert){this.patrolTick(dt);if(this.busted)return}const p=this.inside,dx=Number(!!input.right)-Number(!!input.left),dz=Number(!!input.down)-Number(!!input.up),len=Math.hypot(dx,dz);if(len){const step=dt*(input.brake?5.2:3.2)/len;const mall=p.id==='mall';const free=(x,z)=>Math.abs(x)<(mall?13.6:6.6)&&z> -2.15&&z<4.75&&!(Math.abs(x)>4&&(!mall||Math.abs(x)<6.9)&&Math.abs(z)<2.7);if(free(p.x+dx*step,p.z))p.x+=dx*step;if(free(p.x,p.z+dz*step))p.z+=dz*step;p.walk+=step*len*4;p.h=Math.atan2(dx,-dz)}if(this.job?.remaining!=null&&(this.job.remaining-=dt)<=0){this.endJob();this.notify('Time expired')}return}
       this.time+=dt;this.clock=(this.clock+dt/100)%24;
-      const p=this.player,v=this.vehicle,forward=(+!!input.up)-(+!!input.down),turn=clamp((+!!input.right)-(+!!input.left)+(v?(input.mouseSteer||0):0),-1,1);
+      const p=this.player,v=this.vehicle,forward=(+!!input.up)-(+!!input.down),keyTurn=(+!!input.right)-(+!!input.left),turn=clamp((input.left||input.right)?keyTurn:(v?(input.mouseSteer||0):0),-1,1);
       if(v?.heli){
         const clearance=(x,z)=>{let floor=x< -40?3:0;
           for(const b of buildings)if(Math.abs(b.x-x)<b.w/2+2&&Math.abs(b.z-z)<b.d/2+2)floor=Math.max(floor,b.h+5);

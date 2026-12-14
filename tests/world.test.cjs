@@ -206,3 +206,32 @@ test('take a docked or pursuing police launch, drive it, reload and disembark',(
  place(copy,{x:-45,z:75});assert.ok(copy.toggleCar());assert.equal(copy.vehicle,null)
  }
 });
+test('all vehicle types steer symmetrically, prioritize keyboard over mouseSteer, and clear steer on exit',()=>{
+ const setup=(kind)=>{
+  const g=game();
+  if(kind==='car'){Object.assign(g.cars[0],{x:100,z:0,h:0,speed:0,steer:0});Object.assign(g.player,{x:100,z:0,h:0,car:0});return g}
+  g.toggleCar();
+  if(kind==='bike'){const v=g.cars.find(c=>c.bike);Object.assign(v,{x:100,z:0,h:0,speed:0,steer:0});place(g,{x:100,z:0});assert.ok(g.toggleCar())}
+  else if(kind==='boat'){const v=g.cars.find(c=>c.boat);Object.assign(v,{x:-80,z:40,h:0,speed:0,steer:0});place(g,{x:-80,z:40});assert.ok(g.toggleCar())}
+  else{const v=g.cars.find(c=>c.heli);Object.assign(v,{x:-24,z:49,h:0,speed:0,steer:0,alt:0});place(g,{x:-24,z:49});assert.ok(g.toggleCar());run(g,1.2,{rise:true})}
+  return g;
+ };
+ for(const kind of ['car','bike','boat','heli']){
+  const g1=setup(kind);run(g1,.8,{up:true});assert.equal(g1.vehicle.h,0,kind+' should drive straight on W alone');
+  const gL=setup(kind),gR=setup(kind);
+  run(gL,.8,{up:true,left:true});run(gR,.8,{up:true,right:true});
+  assert.ok(gL.vehicle.h< -0.1,kind+' left turn');assert.ok(gR.vehicle.h>0.1,kind+' right turn');
+  assert.ok(Math.abs(gL.vehicle.h+gR.vehicle.h)<1e-6,kind+' symmetric steering');
+  run(gL,.8,{up:true});const afterNeutral=gL.vehicle.h;run(gL,.3,{up:true});
+  assert.ok(Math.abs(gL.vehicle.h-afterNeutral)<(kind==='car'||kind==='bike'?0.05:1e-6),kind+' returns toward neutral');
+  const gPrio=setup(kind);run(gPrio,.8,{up:true,right:true,mouseSteer:-1});
+  assert.ok(gPrio.vehicle.h>0.1,kind+' keyboard right overrides left mouseSteer');
+  const gCancel=setup(kind);run(gCancel,.8,{up:true,left:true,right:true,mouseSteer:-1});
+  assert.equal(gCancel.vehicle.h,0,kind+' simultaneous left+right not overridden by mouseSteer');
+  if(kind!=='heli'){
+   const gExit=setup(kind);run(gExit,.4,{up:true,left:true});assert.ok(gExit.vehicle.steer!==0||kind==='boat');
+   const v=gExit.vehicle;if(kind==='boat')Object.assign(v,{x:-45,z:10});
+   assert.ok(gExit.toggleCar());assert.equal(v.steer,0,kind+' steer cleared on exit');
+  }
+ }
+});

@@ -238,15 +238,15 @@ h1.unbound{font:italic 900 clamp(45px,8.4vw,136px)/.95 Bahnschrift,Arial,sans-se
     toggleCar(){
       const p=this.player,v=this.vehicle;if(this.inside)return false;
       if(v?.heli&&v.alt>.05){this.notify('Land before exiting','Hold C over clear ground.');return false}
-      if(v?.boat){const unit=this.nearbyPatrolBoat();if(unit&&!v.policeBoat)return this.takePoliceBoat(unit);if(v.x< -47){this.notify('Return to shore','Bring the boat alongside the beach to disembark.');return false}v.speed=0;Object.assign(p,{car:null,x:-39,z:v.z,h:Math.PI/2});this.dirty=true;return true}
+      if(v?.boat){const unit=this.nearbyPatrolBoat();if(unit&&!v.policeBoat)return this.takePoliceBoat(unit);if(v.x< -47){this.notify('Return to shore','Bring the boat alongside the beach to disembark.');return false}v.speed=0;v.steer=0;Object.assign(p,{car:null,x:-39,z:v.z,h:Math.PI/2});this.dirty=true;return true}
       if(v){v.speed=0;
         const spots=[-1,1,-1.6,1.6,-2,2].map(n=>({x:v.x+Math.cos(v.h)*2.1*n,z:v.z+Math.sin(v.h)*2.1*n}));const s=spots.find(s=>allowed(s,.4)&&![...this.traffic,...this.cars].some(c=>c!==v&&dist(c,s)<1.55));if(!s){this.notify('Find room to open the door');return false}
-        v.speed=0;Object.assign(p,s,{car:null});this.dirty=true;return true
+        v.speed=0;v.steer=0;Object.assign(p,s,{car:null});this.dirty=true;return true
       }
       let c=this.nearestCar();if(!c){this.notify('Walk closer to a vehicle');return false}
       if(c===this.harborBoat||this.marine.includes(c))return this.takePoliceBoat(c);
       if(this.traffic.includes(c))c=this.takeTraffic(c);
-      Object.assign(p,{x:c.x,z:c.z,h:c.h,car:c.id});this.dirty=true;return true
+      c.steer=0;Object.assign(p,{x:c.x,z:c.z,h:c.h,car:c.id});this.dirty=true;return true
     }
     interact(){const p=this.player,o=this.objective();if(o&&dist(p,o)<(o.mode==='foot'?4:10.5)){this.advance();return}
       if(!this.vehicle){const i=film.findIndex((f,i)=>!this.found.includes(i)&&dist(f,p)<3.5);if(i>=0){this.found.push(i);this.money+=50;this.dirty=true;this.notify('Film roll recovered',this.found.length+' / 5   ·   +$50');return}
@@ -460,7 +460,7 @@ h1.unbound{font:italic 900 clamp(45px,8.4vw,136px)/.95 Bahnschrift,Arial,sans-se
       if(this.busted)return;
       if(this.inside){this.time+=dt;if(this.alert){this.patrolTick(dt);if(this.busted)return}const p=this.inside,dx=Number(!!input.right)-Number(!!input.left),dz=Number(!!input.down)-Number(!!input.up),len=Math.hypot(dx,dz);if(len){const step=dt*(input.brake?5.2:3.2)/len;const mall=p.id==='mall';const free=(x,z)=>Math.abs(x)<(mall?13.6:6.6)&&z> -2.15&&z<4.75&&!(Math.abs(x)>4&&(!mall||Math.abs(x)<6.9)&&Math.abs(z)<2.7);if(free(p.x+dx*step,p.z))p.x+=dx*step;if(free(p.x,p.z+dz*step))p.z+=dz*step;p.walk+=step*len*4;p.h=Math.atan2(dx,-dz)}if(this.job?.remaining!=null&&(this.job.remaining-=dt)<=0){this.endJob();this.notify('Time expired')}return}
       this.time+=dt;this.clock=(this.clock+dt/100)%24;
-      const p=this.player,v=this.vehicle,forward=(+!!input.up)-(+!!input.down),turn=clamp((+!!input.right)-(+!!input.left)+(v?(input.mouseSteer||0):0),-1,1);
+      const p=this.player,v=this.vehicle,forward=(+!!input.up)-(+!!input.down),keyTurn=(+!!input.right)-(+!!input.left),turn=clamp((input.left||input.right)?keyTurn:(v?(input.mouseSteer||0):0),-1,1);
       if(v?.heli){
         const clearance=(x,z)=>{let floor=x< -40?3:0;
           for(const b of buildings)if(Math.abs(b.x-x)<b.w/2+2&&Math.abs(b.z-z)<b.d/2+2)floor=Math.max(floor,b.h+5);
@@ -877,7 +877,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=PC;
   stick.onpointermove=moveStick;
   stick.onlostpointercapture=stick.onpointerup=stick.onpointercancel=e=>{if(e.pointerId===stickPointer)centerStick()};
   function clearKeys(){endDrag();centerStick();held.clear();for(const input of [keys,touchInput])for(const key of Object.keys(input))delete input[key]}
-  function start(){if(!audioCtx)sound();mode='play';document.body.classList.add('live');look=game.player.h;renderer.reset();last=performance.now();game.notify(saved?.v===1?'Welcome back to UNBOUND':'Welcome to Ocean Drive',matchMedia('(any-pointer:coarse)').matches?'Tap Jobs to find work.':'WASD to move · Move mouse left or right to steer · F to board or exit');updateHud();save()}
+  function start(){if(!audioCtx)sound();mode='play';document.body.classList.add('live');look=game.player.h;renderer.reset();last=performance.now();game.notify(saved?.v===1?'Welcome back to UNBOUND':'Welcome to Ocean Drive',matchMedia('(any-pointer:coarse)').matches?'Tap Jobs to find work.':'WASD to move · Drag mouse to steer · F to board or exit');updateHud();save()}
   $('skylineStart').onclick=()=>{
     const car=game.cars[0];game.inside=null;game.clock=18.55;
     Object.assign(car,{x:139.25,z:49,h:0,speed:0,steer:0});
@@ -913,7 +913,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=PC;
       const line=handoff?(game.job.stage===0?'Thanks for bringing this in. Take my signed receipt back.':'You made it. Here’s the pay we agreed on.'):game.job?'Finish your current job, then come see me.':r.pitch;
       body.innerHTML='<p>'+line+'</p><div class="dialogactions">'+(handoff?'<button class="major" data-ui="handoff">Complete handoff</button>':!game.job?'<button class="major" data-job="'+c.id+'">Accept · $'+c.fee+'</button>':'')+'<button class="ghost" data-ui="resume">Leave conversation</button></div>'}
     if(which==='garage'){const names=['Sunset coral','Lagoon','Marigold','Sea salt','Orchid','Pacific blue','Cherry'];body.innerHTML='<p class="panelnote">A respray costs $80. Your balance is $'+game.money+'.</p><div class="paintgrid">'+PC.carColors.map((c,i)=>'<button class="ghost" data-paint="'+c+'" '+(game.money<80||game.vehicle?.color===c?'disabled':'')+'><i style="background:'+c+'"></i>'+names[i]+(game.vehicle?.color===c?' · Current':'')+'</button>').join('')+'</div>'}
-    if(which==='help'){body.innerHTML='<div class="controls">'+[['Drive or walk','W A S D / arrows'],['Brake or sprint','Space / Shift'],['Helicopter climb / descend','Space / C'],['Board, take or exit a vehicle','Enter or F'],['Talk, collect, or deliver','E'],['Toggle headlights','L'],['Steer any vehicle','Move mouse left / right'],['Look around on foot','Drag / Q and R'],['City map','M'],['Jobs','J'],['Pause or resume','Esc']].map(([n,k])=>'<div><span>'+n+'</span><kbd>'+k+'</kbd></div>').join('')+'</div><p class="panelnote">On touchscreens, drag the joystick to move or steer and drag the street view to look around on foot. Tap the minimap for the city map.</p>'}
+    if(which==='help'){body.innerHTML='<div class="controls">'+[['Drive or walk','W A S D / arrows'],['Brake or sprint','Space / Shift'],['Helicopter climb / descend','Space / C'],['Board, take or exit a vehicle','Enter or F'],['Talk, collect, or deliver','E'],['Toggle headlights','L'],['Steer with mouse (optional)','Drag left / right'],['Look around on foot','Drag / Q and R'],['City map','M'],['Jobs','J'],['Pause or resume','Esc']].map(([n,k])=>'<div><span>'+n+'</span><kbd>'+k+'</kbd></div>').join('')+'</div><p class="panelnote">On touchscreens, drag the joystick to move or steer and drag the street view to look around on foot. Tap the minimap for the city map.</p>'}
     if(which==='pause'){body.innerHTML='<p class="panelnote">'+(storageOK?'Progress saved on this device.':'Saving is unavailable in this browser.')+'</p><div class="dialogactions"><button class="major" data-ui="resume">Resume game</button><button class="ghost" data-ui="help">Controls</button><button class="ghost" data-ui="map">City map</button><button class="ghost" data-ui="title">Title screen</button></div>'}
     if(which==='jobs'){const active=game.job;
       if(active){const o=game.objective();body.innerHTML='<div class="job"><div><small>ACTIVE · '+o.contract.type.toUpperCase()+'</small><h3>'+o.contract.name+'</h3><p>'+o.action+' at '+o.label+'. '+(o.mode==='foot'?'Approach on foot.':o.mode==='boat'?'Stop your boat at the buoy.':o.mode==='car'?'Stop your car at the marker.':'Drive through the gate.')+'</p></div><b>$'+o.contract.fee+'</b></div><div class="dialogactions"><button class="major" data-ui="resume">Continue job</button><button class="ghost" data-ui="cancel">Abandon job</button></div>'}
@@ -948,27 +948,36 @@ if(typeof module!=='undefined'&&module.exports)module.exports=PC;
     button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>{held.delete(e.pointerId);if(![...held.values()].includes(key))delete touchInput[key]};
   });
   let drag=null,mouseSteer=0;
+  function updateMouseSteer(clientX){
+    const bounds=world.getBoundingClientRect();
+    if(!bounds.width){mouseSteer=0;return}
+    const offset=(clientX-bounds.left)/bounds.width*2-1;
+    mouseSteer=Math.sign(offset)*PC.clamp((Math.abs(offset)-.06)/.55,0,1);
+  }
   function endDrag(){
     const id=drag?.id;drag=null;mouseSteer=0;
     if(id!=null&&world.hasPointerCapture(id))world.releasePointerCapture(id);
   }
   world.onpointerdown=e=>{
-    if(drag||mode!=='play'||dialog||game.busted||e.button!==0||game.vehicle)return;
+    if(drag||mode!=='play'||dialog||game.busted||e.button!==0)return;
+    if(game.vehicle&&e.pointerType!=='mouse')return;
     drag={id:e.pointerId,x:e.clientX};
     world.setPointerCapture(e.pointerId);
+    if(game.vehicle)updateMouseSteer(e.clientX);
   };
   world.onpointermove=e=>{
-    if(mode!=='play'||dialog||game.busted)return;
+    if(mode!=='play'||dialog||game.busted||drag?.id!==e.pointerId)return;
     if(game.vehicle&&e.pointerType==='mouse'){
-      const bounds=world.getBoundingClientRect();
-      const offset=(e.clientX-bounds.left)/bounds.width*2-1;
-      mouseSteer=Math.sign(offset)*PC.clamp((Math.abs(offset)-.06)/.55,0,1);
-    }else if(!game.vehicle&&drag?.id===e.pointerId){
+      updateMouseSteer(e.clientX);
+    }else if(!game.vehicle){
       look+=(e.clientX-drag.x)*.009;drag.x=e.clientX;
     }
   };
-  world.onpointerleave=e=>{if(e.pointerType==='mouse')mouseSteer=0};
-  world.onpointerup=world.onpointercancel=world.onlostpointercapture=e=>{if(drag?.id===e.pointerId)endDrag()};
+  world.onpointerleave=e=>{if(e.pointerType==='mouse'&&!drag)mouseSteer=0};
+  world.onpointerup=world.onpointercancel=world.onlostpointercapture=e=>{
+    if(drag?.id===e.pointerId)endDrag();
+    else if(e.pointerType==='mouse')mouseSteer=0;
+  };
   window.addEventListener('blur',()=>{clearKeys();if(mode==='play'&&!dialog)show('pause')});document.addEventListener('visibilitychange',()=>{if(document.hidden){clearKeys();save();if(mode==='play'&&!dialog)show('pause')}});window.addEventListener('pagehide',save);
   const camera={x:145,z:-34,zoom:1};
   function openCityMap(map){
