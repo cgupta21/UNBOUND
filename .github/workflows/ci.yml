@@ -13,8 +13,6 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      UNBOUND_CAPTURES: ${{ runner.temp }}/unbound-captures
 
     steps:
       - name: Checkout repository
@@ -53,7 +51,9 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Prepare browser capture directory
-        run: mkdir -p "$UNBOUND_CAPTURES"
+        run: |
+          mkdir -p "$RUNNER_TEMP/unbound-captures"
+          echo "UNBOUND_CAPTURES=$RUNNER_TEMP/unbound-captures" >> "$GITHUB_ENV"
 
       - name: Run desktop browser suite
         run: npm run test:browser
