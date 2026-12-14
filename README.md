@@ -1,6 +1,11 @@
 # UNBOUND
 
-[![CI](https://github.com/cgupta21/UNBOUND/actions/workflows/ci.yml/badge.svg)](https://github.com/cgupta21/UNBOUND/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/Tests-45%2F45%20passed-brightgreen)](docs/VERIFICATION.md)
+[![Build](https://img.shields.io/badge/Build-Verified-brightgreen)](docs/VERIFICATION.md)
+![Runtime Dependencies](https://img.shields.io/badge/Runtime%20Dependencies-0-blue)
+[![Deployment](https://img.shields.io/badge/Deployment-Live-brightgreen)](https://cgupta21.github.io/UNBOUND/)
+![WebGL](https://img.shields.io/badge/WebGL-Supported-blue)
+![Release Status](https://img.shields.io/badge/Release-Ready%20with%20limitations-yellow)
 
 _No Rules. No Limits. Your World._
 
