@@ -17,6 +17,8 @@ const fs = require('node:fs'),
       const html = process.env.UNBOUND_URL
         ? await (await route.fetch()).text()
         : fs.readFileSync(path.join(__dirname, '../UNBOUND.html'), 'utf8');
+      assert.match(html, /const game\s*=\s*new PC\.Game\(saved\)/);
+      assert.match(html, /const smooth\s*=\s*init\s*\?/);
       const inspected = html
         .replace(
           /const game\s*=\s*new PC\.Game\(saved\)/,
@@ -29,8 +31,9 @@ const fs = require('node:fs'),
       const a = u.h + 1.03,
         r = u.alt ? 9 : u.boat ? 6.7 : 6.1;
       const y = u.alt || 0;
-      e = [u.x + Math.sin(a) * r, y + 3.4, u.z - Math.cos(a) * r];
-      t = [u.x, y + 1, u.z];
+      Object.assign(_e, [u.x + Math.sin(a) * r, y + 3.4, u.z - Math.cos(a) * r]);
+      Object.assign(_t, [u.x, y + 1, u.z]);
+      window.projectSubject = () => project(u.x, y + 1, u.z);
       lens = 0.46;
       init = false;
     }
@@ -75,11 +78,13 @@ const fs = require('node:fs'),
           stars: g.alert?.level,
           motion: Math.hypot(u.x - start.x, u.z - start.z),
           units: [g.patrols.length, g.marine.length, !!g.air],
+          framing: window.projectSubject(),
         };
       }, kind);
       console.log(kind, data);
       assert.ok(data.stars >= 5);
       assert.ok(data.motion > 0.01);
+      assert.ok(Math.abs(data.framing.x - 480) < 1 && Math.abs(data.framing.y - 290) < 1);
       await p.addStyleTag({ content: '#hud,header{display:none!important}' });
       const dir = path.join(__dirname, '../chase-captures');
       fs.mkdirSync(dir, { recursive: true });

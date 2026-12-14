@@ -1523,6 +1523,57 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCEnv;
 
   // --- Vehicle Contact & Pedestrian Collision ---
 
+  function createVehicleIndex() {
+    // The occupied vehicle is read at query time. Every other owned vehicle stays
+    // in its cell for the step. Traffic advances in order and is queried separately.
+    // The wider columns include the sea. Edge cells also cover outlying queries.
+    const minX = -140;
+    const columns = 29;
+    const buckets = [];
+    const used = [];
+    const candidates = [];
+    let active;
+    const column = x => Math.max(0, Math.min(columns - 1, Math.floor((x - minX) / GRID_CELL)));
+    const row = z => Math.max(0, Math.min(GRID_ROWS - 1, Math.floor((z - GRID_MIN_Z) / GRID_CELL)));
+
+    // The scratch result is valid until the next query on this index.
+    function nearby({ x, z }, radius) {
+      candidates.length = 0;
+      const left = column(x - radius);
+      const right = column(x + radius);
+      const bottom = row(z + radius);
+      for (let r = row(z - radius); r <= bottom; r++)
+        for (let c = left; c <= right; c++) {
+          const bucket = buckets[r * columns + c];
+          if (!bucket) continue;
+          for (const parked of bucket)
+            if (Math.abs(parked.x - x) <= radius && Math.abs(parked.z - z) <= radius)
+              candidates.push(parked);
+        }
+      if (active && Math.abs(active.x - x) <= radius && Math.abs(active.z - z) <= radius)
+        candidates.push(active);
+      // Contact resolution and first-hit pedestrian avoidance depend on fleet order.
+      if (candidates.length > 1) candidates.sort((a, b) => a.id - b.id);
+      return candidates;
+    }
+
+    return {
+      prepare(cars, vehicle) {
+        for (const bucket of used) bucket.length = 0;
+        used.length = 0;
+        active = vehicle;
+        for (const car of cars) {
+          if (car === active) continue;
+          const cell = row(car.z) * columns + column(car.x);
+          const bucket = (buckets[cell] ??= []);
+          if (!bucket.length) used.push(bucket);
+          bucket.push(car);
+        }
+        return nearby;
+      },
+    };
+  }
+
   function resolveVehicleContact(v, dx, dz, env) {
     const { solids, cars, traffic, clamp, dist } = env;
     const radius = v.bike ? 0.52 : 1.02,
@@ -1628,6 +1679,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCEnv;
   return {
     allowed,
     move,
+    createVehicleIndex,
     officerRoute,
     resolveVehicleContact,
     checkPedestrianHit,
@@ -1648,7 +1700,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCCollisio
   // --- Helicopter Flight, Altitude & Landing ---
 
   function stepHelicopter(v, p, input, forward, turn, dt, env) {
-    const { buildings, props, xs, zs, cars, traffic, dist, clamp } = env;
+    const { buildings, props, xs, zs, nearbyCars, traffic, dist, clamp } = env;
     const clearance = (x, z) => {
       let floor = x < -40 ? 3 : 0;
       for (const b of buildings)
@@ -1662,7 +1714,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCCollisio
           for (const side of [-1, 1])
             if (Math.hypot(x - laneX - side * 8.75, z - laneZ - side * 8.75) < 2)
               floor = Math.max(floor, 6);
-      if ([...cars, ...traffic].some(c => c !== v && dist(c, { x, z }) < 3.4))
+      const point = { x, z };
+      const blocksLanding = c => c !== v && dist(c, point) < 3.4;
+      if (nearbyCars(point, 3.4).some(blocksLanding) || traffic.some(blocksLanding))
         floor = Math.max(floor, 3);
       return floor;
     };
@@ -2098,24 +2152,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
       reportCrash(g, s.alert >= 2, makeCar);
       g.alert.level = s.alert;
       dispatch(g, s.alert, makeCar);
-      g.alert.unseen = clamp(Number(s.pursuit?.unseen) || 0, 0, 8);
+      const unseen = s.pursuit?.unseen;
+      g.alert.unseen = Number.isFinite(unseen) ? clamp(unseen, 0, 8) : 0;
       if (Number.isFinite(s.pursuit?.origin?.x) && Number.isFinite(s.pursuit?.origin?.z))
         g.alert.origin = { x: s.pursuit.origin.x, z: s.pursuit.origin.z };
       g.lastImpact = -10;
       const a = s.pursuit?.air;
       if (s.alert >= 4 && a && [a.x, a.z, a.h, a.alt].every(Number.isFinite))
         g.air = { x: a.x, z: a.z, h: a.h, alt: clamp(a.alt, 8, 90), id: 801 };
-      if (g.vehicle?.boat && Array.isArray(s.pursuit?.marine))
-        g.marine = s.pursuit.marine
+      if (g.vehicle?.boat && Array.isArray(s.pursuit?.marine)) {
+        const marine = s.pursuit.marine
           .slice(0, s.alert >= 5 ? 2 : 1)
-          .filter(m => sea(m) && Number.isFinite(m.h))
-          .map((m, k) => ({
-            x: m.x,
-            z: m.z,
-            h: m.h,
-            id: m.id === 811 ? 811 : 810 + k,
-            boat: true,
-          }));
+          .filter(m => sea(m) && Number.isFinite(m.h));
+        const firstId = marine[0]?.id === 811 ? 811 : 810;
+        g.marine = marine.map(({ x, z, h }, k) => ({
+          x,
+          z,
+          h,
+          id: k === 0 ? firstId : firstId === 810 ? 811 : 810,
+          boat: true,
+        }));
+      }
     }
   }
 
@@ -2336,7 +2393,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
 
   // --- Mission State Serialization & Restoration ---
 
-  function restoreMissions(g, s) {
+  function restoreMissions(g, s, carIds) {
     g.done = Array.isArray(s.done)
       ? [...new Set(s.done.filter(id => contracts.some(c => c.id === id)))]
       : [];
@@ -2355,12 +2412,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
       g.job = {
         id: j.id,
         stage: j.stage,
-        remaining: j.id === 'rally' && j.stage > 0 ? j.remaining : null,
+        remaining: j.id === 'rally' && j.stage > 0 ? Math.min(90, j.remaining) : null,
       };
       if (j.id === 'fare') {
         if (j.stage === 1) {
           g.sol.state = 'riding';
-          g.job.passengerCar = g.cars[j.passengerCar]?.id ?? g.player.car ?? 0;
+          const carId = Number.isInteger(j.passengerCar) ? carIds[j.passengerCar] : undefined;
+          g.job.passengerCar = carId ?? g.player.car ?? 0;
         } else Object.assign(g.sol, { x: stops.hotel.x, z: stops.hotel.z });
       }
     }
@@ -2386,6 +2444,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
   const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
 
   const { xs, zs, clamp, dist, angle, corner, roadNode, neighbors, lane, signal, stops } = env;
+  const displacedDriverRange = 180;
 
   const pedColors = ['#ed8d47', '#74bbaf', '#eecc71', '#657ea4', '#e1839a', '#dcd1aa', '#829b66'];
   const first = [
@@ -2572,7 +2631,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
             sidewalk = dest;
           }
         }
-    const id = g.people.length;
+    const id = g.nextPedestrianId++;
     g.people.push({
       ...g.people[id % 60],
       ...nearest,
@@ -2581,6 +2640,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
       name: first[id % first.length],
       target: sidewalk,
       state: 'walk',
+      retireAfter: g.time + 8,
       wait: 0,
       step: 0,
       protest: { until: g.time + 2, vehicle: v.id },
@@ -2626,7 +2686,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
 
   // --- Pedestrian & Traffic AI Ticks ---
 
-  function pedTick(g, n, dt) {
+  function retireDisplacedDrivers(g) {
+    // Displaced drivers occupy the end of the array. Preserve the ambient cast and
+    // keep drivers around while they protest, cross a street, or can still be seen.
+    for (let i = g.people.length - 1; i >= 0; i--) {
+      const person = g.people[i];
+      if (person.retireAfter === undefined) break;
+      if (
+        g.time >= person.retireAfter &&
+        person.state !== 'cross' &&
+        dist(person, g.player) >= displacedDriverRange
+      )
+        g.people.splice(i, 1);
+    }
+  }
+
+  function pedTick(g, n, dt, nearbyCars = () => g.cars) {
     if (n.state === 'host' || n.state === 'riding') return;
     if (n.protest) {
       if (g.time < n.protest.until) {
@@ -2715,12 +2790,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
     }
     if (n.state === 'cross') {
       const ahead = { x: n.x + dx * 2.2, z: n.z + dz * 2.2 };
-      if (
-        [...g.traffic, ...g.cars].some(
-          c => !c.yielding && Math.abs(c.speed) > 0.5 && dist(c, ahead) < 3.3
-        )
-      )
-        return;
+      const moving = c => !c.yielding && Math.abs(c.speed) > 0.5 && dist(c, ahead) < 3.3;
+      if (g.traffic.some(moving) || nearbyCars(ahead, 3.3).some(moving)) return;
     }
     const v = g.vehicle;
     if (v && dist(v, n) < 3 && Math.abs(v.speed) > 2) {
@@ -2739,7 +2810,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
         Math.abs(p.x - ahead.x) < 0.58 &&
         Math.abs(p.z - ahead.z) < 0.58
     );
-    const parked = g.cars.find(c => Math.abs(c.speed) < 0.5 && dist(c, ahead) < 2.55);
+    const parked = nearbyCars(ahead, 2.55).find(
+      c => Math.abs(c.speed) < 0.5 && dist(c, ahead) < 2.55
+    );
     let side = 0;
     if (avoid || parked) {
       const ob = parked || avoid;
@@ -2751,7 +2824,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
     n.step += step * 4;
   }
 
-  function trafficTick(g, c, dt) {
+  function trafficTick(g, c, dt, nearbyCars = () => g.cars) {
     if (c.state === 'blocking') {
       c.blockTime -= dt;
       const turn = angle(c.h, c.blockHeading);
@@ -2773,17 +2846,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
         x: u * u * c.start.x + 2 * u * t * c.control.x + t * t * c.end.x,
         z: u * u * c.start.z + 2 * u * t * c.control.z + t * t * c.end.z,
       };
-      c.yielding = [
-        ...g.traffic,
-        ...g.cars,
-        ...(g.vehicle ? [] : [g.player]),
-        ...g.people.filter(p => p.state === 'cross'),
-      ].some(
-        o =>
-          o !== c &&
-          dist(o, candidate) < (o.style != null ? 4.6 : 2.35) &&
-          dist(o, candidate) < dist(o, c)
-      );
+      const blocksTurn = o =>
+        o !== c &&
+        dist(o, candidate) < (o.style != null ? 4.6 : 2.35) &&
+        dist(o, candidate) < dist(o, c);
+      c.yielding =
+        g.traffic.some(blocksTurn) ||
+        nearbyCars(candidate, 4.6).some(blocksTurn) ||
+        (!g.vehicle && blocksTurn(g.player)) ||
+        g.people.some(p => p.state === 'cross' && blocksTurn(p));
       if (c.yielding) return;
       Object.assign(c, candidate);
       c.h = Math.atan2(
@@ -2804,14 +2875,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
     const responding = c.patrol && g.alert;
     let speed = responding ? 14 + g.alert.level * 1.4 : c.cruise;
     if (left < 12 && !green && !responding) speed = Math.min(speed, Math.max(0, left * 1.5));
-    for (const other of [...g.traffic, ...g.cars, ...(g.vehicle ? [] : [g.player])]) {
-      if (other === c || (other.heli && other.alt > 3)) continue;
+    function slowFor(other) {
+      if (other === c || (other.heli && other.alt > 3)) return;
       const dx = other.x - c.x,
         dz = other.z - c.z,
         along = dx * l.dx + dz * l.dz;
       if (along > 0 && along < 11 && Math.abs(dx * l.dz - dz * l.dx) < 2.1)
         speed = Math.min(speed, Math.max(0, (along - 4.9) * 1.7));
     }
+    g.traffic.forEach(slowFor);
+    nearbyCars(c, 13.1).forEach(slowFor);
+    if (!g.vehicle) slowFor(g.player);
     if (
       g.people.some(
         p =>
@@ -2835,7 +2909,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
       const routes = neighbors(c.b).filter(n => {
         const out = lane(c.b, n),
           exit = { x: c.b.x + out.rx + out.dx * 12, z: c.b.z + out.rz + out.dz * 12 };
-        const parked = g.cars.some(v => {
+        const parked = nearbyCars(exit, 46.1).some(v => {
           const dx = v.x - exit.x,
             dz = v.z - exit.z,
             ahead = dx * out.dx + dz * out.dz;
@@ -2846,7 +2920,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
             Math.abs(dx * out.dz - dz * out.dx) < 2.1
           );
         });
-        return !parked && ![...g.traffic, ...g.cars].some(o => o !== c && dist(o, exit) < 6.0);
+        const blocksExit = o => o !== c && dist(o, exit) < 6;
+        return !parked && !g.traffic.some(blocksExit) && !nearbyCars(exit, 6).some(blocksExit);
       });
       const choices = responding ? routes : routes.filter(n => n.i !== c.a.i || n.j !== c.a.j);
       if (!choices.length) {
@@ -2883,6 +2958,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
     takeTraffic,
     nearestPed,
     talkToNpc,
+    displacedDriverRange,
+    retireDisplacedDrivers,
     pedTick,
     trafficTick,
   };
@@ -2955,12 +3032,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       this.player = { x: 3.25, z: 48, h: 0, car: 0, walk: 0 };
       this.traffic = [];
       this.people = [];
+      this.carIndex = collision.createVehicleIndex();
       this.alert = null;
       this.lastImpact = -10;
       this.air = null;
       this.marine = [];
       npc.spawnTraffic(this, car, carColors);
       npc.spawnPeople(this);
+      this.nextPedestrianId = this.people.length;
       for (const dock of docks)
         this.cars.push({ ...car(this.cars.length, dock.x, dock.z, 0, '#dc80ac'), boat: true });
       if (save) this.restore(save);
@@ -2976,7 +3055,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         : { x: -46, z: 64, h: 0, boat: true, id: 820 };
     }
     get vehicle() {
-      return this.player.car === null ? null : this.cars.find(c => c.id === this.player.car);
+      return this.player.car === null ? null : this.cars[this.player.car];
     }
     notify(title, detail = '') {
       this.notice = { title, detail, until: this.time + 4 };
@@ -3106,11 +3185,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         if (ped) npc.talkToNpc(this, ped);
       }
     }
+    canRespray() {
+      const v = this.vehicle;
+      return (
+        !!v && !v.boat && !v.heli && dist(this.player, garage) <= 10.5 && Math.abs(v.speed) <= 1.7
+      );
+    }
     respray(color) {
       if (
-        !this.vehicle ||
-        dist(this.player, garage) > 10.5 ||
-        Math.abs(this.vehicle.speed) > 1.7 ||
+        !this.canRespray() ||
         !carColors.includes(color) ||
         this.vehicle.color === color ||
         this.money < 80
@@ -3142,16 +3225,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
     patrolTick(dt) {
       police.patrolTick(this, dt, car);
     }
-    pedTick(n, dt) {
-      npc.pedTick(this, n, dt);
+    pedTick(n, dt, nearbyCars) {
+      npc.pedTick(this, n, dt, nearbyCars);
     }
-    trafficTick(c, dt) {
-      npc.trafficTick(this, c, dt);
+    trafficTick(c, dt, nearbyCars) {
+      npc.trafficTick(this, c, dt, nearbyCars);
     }
-    driveContact(v, dx, dz) {
+    streetTick(dt, nearbyCars = this.carIndex.prepare(this.cars, this.vehicle)) {
+      npc.retireDisplacedDrivers(this);
+      for (const c of this.traffic) this.trafficTick(c, dt, nearbyCars);
+      for (const n of this.people) this.pedTick(n, dt, nearbyCars);
+    }
+    driveContact(v, dx, dz, nearbyCars = this.carIndex.prepare(this.cars, v)) {
       return collision.resolveVehicleContact(v, dx, dz, {
         solids,
-        cars: this.cars,
+        cars: nearbyCars(v, 7),
         traffic: this.traffic,
         clamp,
         dist,
@@ -3191,6 +3279,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       this.clock = (this.clock + dt / 100) % 24;
       const p = this.player,
         v = this.vehicle,
+        nearbyCars = this.carIndex.prepare(this.cars, v),
         forward = +!!input.up - +!!input.down,
         turn = vehicles.computeTurn(input, v, clamp);
       if (v?.heli) {
@@ -3199,7 +3288,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           props,
           xs,
           zs,
-          cars: this.cars,
+          nearbyCars,
           traffic: this.traffic,
           dist,
           clamp,
@@ -3210,7 +3299,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         const old = { x: v.x, z: v.z },
           { dx, dz } = vehicles.stepRoadVehicle(v, input, forward, turn, dt, clamp);
         const impactSpeed = Math.abs(v.speed),
-          contact = this.driveContact(v, dx, dz);
+          contact = this.driveContact(v, dx, dz, nearbyCars);
         if (contact?.a && impactSpeed > 7) this.reportCrash();
         if (collision.checkPedestrianHit(v, old, this.people, dist)) {
           this.reportCrash(true);
@@ -3225,14 +3314,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           old = { x: p.x, z: p.z };
         p.h = h;
         move(p, Math.sin(h) * s, -Math.cos(h) * s, 0.4);
-        if (
-          [...this.cars, ...this.traffic].some(c => dist(c, p) < 1.65 && dist(c, p) < dist(c, old))
-        )
+        const blocksStep = c => dist(c, p) < 1.65 && dist(c, p) < dist(c, old);
+        if (nearbyCars(p, 1.65).some(blocksStep) || this.traffic.some(blocksStep))
           Object.assign(p, old);
         p.walk += dist(p, old) * 4;
       }
-      for (const c of this.traffic) this.trafficTick(c, dt);
-      for (const n of this.people) this.pedTick(n, dt);
+      this.streetTick(dt, nearbyCars);
       this.patrolTick(dt);
       missions.tickTimer(this, dt, 'Try the coastline time trial again from Jobs.');
     }
@@ -3290,8 +3377,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       if (Number.isFinite(s.clock)) this.clock = ((s.clock % 24) + 24) % 24;
       const valid = (p, r) =>
         p && Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.h) && allowed(p, r);
+      const savedCars = Array.isArray(s.cars) ? s.cars : [];
+      const carIds = this.cars.map(c => c.id);
+      const stockCount = this.cars.length;
       this.cars.forEach((c, i) => {
-        const p = s.cars?.[i];
+        const p = savedCars[i];
         if (c.boat ? sea(p) && Number.isFinite(p.h) : valid(p, 1.4))
           Object.assign(c, {
             x: p.x,
@@ -3301,17 +3391,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
             color: carColors.includes(p.color) ? p.color : c.color,
           });
       });
-      for (const p of Array.isArray(s.cars) ? s.cars.slice(this.cars.length) : []) {
+      for (let i = stockCount; i < savedCars.length; i++) {
+        const p = savedCars[i];
         if (!p?.acquired) continue;
         if (
           p.heli &&
           Number.isFinite(p.alt) &&
           Number.isFinite(p.h) &&
+          Number.isFinite(p.x) &&
+          Number.isFinite(p.z) &&
           p.x >= -130 &&
           p.x <= 420 &&
           p.z >= -216 &&
           p.z <= 148
         ) {
+          carIds[i] = this.cars.length;
           this.cars.push({
             ...car(this.cars.length, p.x, p.z, p.h, '#455668'),
             acquired: true,
@@ -3321,6 +3415,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           continue;
         }
         if (p.policeBoat && sea(p) && Number.isFinite(p.h)) {
+          carIds[i] = this.cars.length;
           this.cars.push({
             ...car(this.cars.length, p.x, p.z, p.h, '#374f72'),
             acquired: true,
@@ -3331,6 +3426,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           continue;
         }
         if (!valid(p, 0.35)) continue;
+        carIds[i] = this.cars.length;
         this.cars.push({
           ...car(
             this.cars.length,
@@ -3338,7 +3434,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
             p.z,
             p.h,
             carColors.includes(p.color) || p.color === '#455668' ? p.color : carColors[0],
-            clamp(p.style | 0, 0, 2)
+            Number.isInteger(p.style) ? clamp(p.style, 0, 2) : 0
           ),
           acquired: true,
           bike: !!p.bike,
@@ -3346,7 +3442,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           lightsOff: p.lightsOff === true,
         });
       }
-      const carIdx = s.player?.car;
+      const savedCarIdx = s.player?.car;
+      const carIdx = Number.isInteger(savedCarIdx) ? carIds[savedCarIdx] : savedCarIdx;
       const validCarIdx =
         carIdx === null || (Number.isInteger(carIdx) && carIdx >= 0 && carIdx < this.cars.length);
       const targetCar = validCarIdx && carIdx !== null ? this.cars[carIdx] : null;
@@ -3387,7 +3484,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         };
       }
       police.restorePursuit(this, s, car);
-      missions.restoreMissions(this, s);
+      missions.restoreMissions(this, s, carIds);
     }
   }
   return {
@@ -3411,6 +3508,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
     carColors,
     docks,
     rooms,
+    displacedDriverRange: npc.displacedDriverRange,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PC;
@@ -4919,15 +5017,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         lensPower = nextPower;
         gl.uniform1f(mu.lensPower, lensPower);
       }
-      if (c.patrol || c.cruiser)
+      if (c.patrol || c.cruiser) {
+        const paint = c.cruiser && PC.carColors.includes(c.color) ? c.color : '#24272d';
         draw(
-          cached('blackInterceptor', () => carModel('#24272d', 1)),
+          cached('interceptor' + paint, () => carModel(paint, 1)),
           c.x,
           0.08,
           c.z,
           c.h
         );
-      else
+      } else
         draw(
           cached((c.boat ? 's' : c.bike ? 'b' : 'c') + c.color + c.style, () =>
             c.boat ? speedboat(c.color) : c.bike ? motorcycle(c.color) : carModel(c.color, c.style)
@@ -5018,7 +5117,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       }
 
     for (const n of game.people)
-      if (n.state !== 'riding' && cam.visible(n.x, n.z, 2, 110)) {
+      if (
+        n.state !== 'riding' &&
+        cam.visible(n.x, n.z, 2, 110) &&
+        (n.retireAfter === undefined || dist(n, p) < PC.displacedDriverRange)
+      ) {
         draw(
           cached('p' + n.color + n.skin + (n.id % 3) + !!n.protest, () =>
             personModel(n.color, n.skin, n.id, !!n.protest)
@@ -5079,7 +5182,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
 }) {
   // --- Input State & Key Mappings ---
 
-  const keys = {},
+  const pressed = new Map(),
     touchInput = {},
     held = new Map();
 
@@ -5198,7 +5301,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     endDrag();
     centerStick();
     held.clear();
-    for (const input of [keys, touchInput]) for (const key of Object.keys(input)) delete input[key];
+    pressed.clear();
+    for (const key of Object.keys(touchInput)) delete touchInput[key];
   }
 
   world.onpointerdown = e => {
@@ -5252,7 +5356,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       if (!e.repeat) onCloseDialog();
       return;
     }
-    if (!isPlaying()) return;
+    if (!isPlaying() || isBusted()) return;
     if (e.code === 'Enter' && dialog) return;
     if (commands[e.code]) {
       e.preventDefault();
@@ -5261,13 +5365,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     }
     if (!dialog && actions[e.code]) {
       e.preventDefault();
-      keys[e.code === 'Space' && getVehicle()?.heli ? 'rise' : actions[e.code]] = true;
+      if (!pressed.has(e.code))
+        pressed.set(e.code, e.code === 'Space' && getVehicle()?.heli ? 'rise' : actions[e.code]);
     }
   });
 
   window.addEventListener('keyup', e => {
-    if (e.code === 'Space') delete keys.rise;
-    if (actions[e.code]) delete keys[actions[e.code]];
+    pressed.delete(e.code);
   });
 
   window.addEventListener('blur', () => {
@@ -5282,12 +5386,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     }
   });
 
+  function keyHeld(action) {
+    for (const value of pressed.values()) if (value === action) return true;
+    return false;
+  }
+
   return {
     clear,
     endDrag,
-    getState: () => ({ ...keys, ...touchInput, mouseSteer }),
-    isSprinting: () => !!(keys.brake || touchInput.brake),
-    lookTurn: () => +!!keys.lookRight - +!!keys.lookLeft,
+    getState() {
+      const state = { ...touchInput, mouseSteer };
+      for (const action of pressed.values()) state[action] = true;
+      return state;
+    },
+    isSprinting: () => keyHeld('brake') || !!touchInput.brake,
+    lookTurn: () => +keyHeld('lookRight') - +keyHeld('lookLeft'),
   };
 }
 
@@ -5299,10 +5412,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   const STORAGE_KEY = 'unbound-save-1';
 
   function loadSave() {
+    let raw = null;
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY));
+      raw = localStorage.getItem(STORAGE_KEY);
+      return { raw, data: JSON.parse(raw) };
     } catch {
-      return null;
+      return { raw, data: null };
     }
   }
 
@@ -5310,15 +5425,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     return !!s && typeof s === 'object' && !Array.isArray(s) && s.v === 1;
   }
 
-  function createSaveManager({ getGame, getMode }) {
-    let storageOK = true;
+  function createSaveManager({ getGame, getMode, initialSave }) {
+    let storageOK = true,
+      lastSave = initialSave;
 
     function save() {
       if (getMode() === 'title') return;
       const game = getGame();
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(game.save()));
+        if (localStorage.getItem(STORAGE_KEY) !== lastSave) {
+          if (storageOK)
+            game.notify(
+              'Saving unavailable',
+              'The save changed in another tab. Reload to continue.'
+            );
+          storageOK = false;
+          return;
+        }
+        const nextSave = JSON.stringify(game.save());
+        localStorage.setItem(STORAGE_KEY, nextSave);
+        lastSave = nextSave;
         game.dirty = false;
+        storageOK = true;
       } catch {
         if (storageOK) game.notify('Saving unavailable', 'This browser is blocking local storage.');
         storageOK = false;
@@ -5327,7 +5455,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
 
     function resetOnFoot(saved) {
       const game = getGame();
-      if (!saved || (game.vehicle && !game.toggleCar())) {
+      if (!isValidSave(saved) || (game.vehicle && !game.toggleCar())) {
         if (game.vehicle) game.vehicle.speed = 0;
         Object.assign(game.player, { car: null, x: -38, z: 48, h: 0 });
       }
@@ -5359,10 +5487,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       engine,
       engineGain,
       audioOn = false,
+      toggleId = 0,
       nextNote = 0,
       note = 0;
     const sirens = new Map();
     let rotor;
+
+    function setSoundLabel() {
+      $('soundText').textContent = audioOn ? 'Audio on' : 'Audio off';
+      $('sound').setAttribute('aria-label', audioOn ? 'Turn audio off' : 'Turn audio on');
+    }
 
     function toggle() {
       const game = getGame();
@@ -5380,12 +5514,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
           engine.start();
         }
         audioOn = !audioOn;
-        if (audioOn) {
-          audioCtx.resume();
-          nextNote = audioCtx.currentTime;
-        } else audioCtx.suspend();
-        $('soundText').textContent = audioOn ? 'Audio on' : 'Audio off';
-        $('sound').setAttribute('aria-label', audioOn ? 'Turn audio off' : 'Turn audio on');
+        const id = ++toggleId;
+        if (audioOn) nextNote = audioCtx.currentTime;
+        setSoundLabel();
+        (audioOn ? audioCtx.resume() : audioCtx.suspend()).catch(() => {
+          if (id !== toggleId) return;
+          audioOn = audioCtx.state === 'running';
+          setSoundLabel();
+          game.notify('Audio unavailable');
+        });
       } catch {
         game.notify('Audio unavailable');
       }
@@ -5845,7 +5982,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     getWaypoint,
     setWaypoint,
     getInput,
-    renderer,
+    getRenderer,
     saveManager,
     map,
     district,
@@ -6093,7 +6230,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
           $('begin').innerHTML = 'Continue game <span>▶</span>';
           setSaved(game.save());
           $('titlePlace').textContent = district(game.cars[0]);
-          renderer.reset();
+          getRenderer().reset();
           break;
       }
     });
@@ -6110,7 +6247,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       game.dirty = true;
       getInput().clear();
       setLook(game.player.h);
-      renderer.reset();
+      getRenderer().reset();
       saveManager.save();
       updateHud();
     };
@@ -6166,6 +6303,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       if (arrestHidden !== prevArrestHidden) {
         prevArrestHidden = arrestHidden;
         hud.arrest.hidden = arrestHidden;
+        if (!arrestHidden) $('release').focus({ preventScroll: true });
       }
       if (game.busted) {
         setText(hud.arrestInfo, 'Police caught you. Fine: $' + game.busted.fine + '.');
@@ -6245,11 +6383,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
                 : v && Math.abs(v.speed) > 1.7
                   ? 'Stop at the marker'
                   : '<kbd>' + use + '</kbd> ' + o.action;
-      } else if (v && PC.dist(p, PC.garage) < 10.5)
-        prompt =
-          Math.abs(v.speed) < 1.7
-            ? '<kbd>' + use + '</kbd> Open paint shop'
-            : 'Stop for Palma Auto';
+      } else if (v && !v.boat && !v.heli && PC.dist(p, PC.garage) <= 10.5)
+        prompt = game.canRespray()
+          ? '<kbd>' + use + '</kbd> Open paint shop'
+          : 'Stop for Palma Auto';
       else if (!v) {
         const film = PC.film.some((f, i) => !game.found.includes(i) && PC.dist(p, f) < 3.5),
           npc = game.nearestPed();
@@ -6341,7 +6478,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       }
       const waypoint = getWaypoint(),
         dest = o || waypoint,
-        point = !game.room && dest && renderer.project(dest.x, 3.7, dest.z);
+        point = !game.room && dest && getRenderer().project(dest.x, 3.7, dest.z);
       if (
         point &&
         point.dep < 125 &&
@@ -6398,7 +6535,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
 
   const $ = id => document.getElementById(id),
     world = $('world');
-  let saved = PCSave.loadSave();
+  const loaded = PCSave.loadSave();
+  let saved = loaded.data;
   const game = new PC.Game(saved);
   let renderer;
   try {
@@ -6416,7 +6554,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     lastSave = 0,
     look = game.player.h,
     waypoint = null,
-    input = null;
+    input = null,
+    graphicsLost = false;
 
   if (PCSave.isValidSave(saved)) $('begin').innerHTML = 'Continue game <span>▶</span>';
 
@@ -6442,6 +6581,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   const saveManager = PCSave.createSaveManager({
     getGame: () => game,
     getMode: () => mode,
+    initialSave: loaded.raw,
   });
 
   const audio = PCAudio.createAudio({
@@ -6486,7 +6626,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       waypoint = v;
     },
     getInput: () => input,
-    renderer,
+    getRenderer: () => renderer,
     saveManager,
     map,
     district,
@@ -6540,7 +6680,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   // --- Game Commands & Input Bindings ---
 
   function command(cmd) {
-    if (game.busted) return;
+    if (game.busted || graphicsLost) return;
     if (mode !== 'play') return;
     if (['pause', 'map', 'jobs', 'help'].includes(cmd)) {
       ui.show(cmd);
@@ -6583,12 +6723,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
           input.clear();
           saveManager.save();
         }
-      } else if (
-        game.vehicle &&
-        PC.dist(game.player, PC.garage) < 10.5 &&
-        Math.abs(game.vehicle.speed) < 1.7
-      )
-        ui.show('garage');
+      } else if (game.canRespray()) ui.show('garage');
       else game.interact();
     }
     ui.updateHud();
@@ -6599,7 +6734,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     stick: $('stick'),
     panel: ui.panel,
     clamp: PC.clamp,
-    isPlaying: () => mode === 'play',
+    isPlaying: () => mode === 'play' && !graphicsLost,
     getDialog: () => dialog,
     isBusted: () => !!game.busted,
     getVehicle: () => game.vehicle,
@@ -6625,7 +6760,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   function frame(now) {
     const dt = Math.min(0.12, Math.max(0.001, (now - last) / 1000));
     last = now;
-    if (!dialog) {
+    if (!dialog && !graphicsLost) {
       const state = input.getState();
       accumulator += dt;
       while (accumulator >= fixed) {
@@ -6633,8 +6768,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
           if (!game.vehicle) look += input.lookTurn() * fixed * 1.8;
           game.tick(fixed, state, look);
         } else {
-          for (const c of game.traffic) game.trafficTick(c, fixed);
-          for (const n of game.people) game.pedTick(n, fixed);
+          game.streetTick(fixed);
           game.time += fixed;
         }
         accumulator -= fixed;
@@ -6644,7 +6778,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         ui.updateHud();
         lastHud = now;
       }
-      if (mode === 'play' && (game.dirty || now - lastSave > 4500)) {
+      if (
+        mode === 'play' &&
+        ((game.dirty && saveManager.isStorageAvailable()) || now - lastSave > 4500)
+      ) {
         saveManager.save();
         lastSave = now;
       }
@@ -6655,10 +6792,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
 
   world.addEventListener('webglcontextlost', e => {
     e.preventDefault();
+    graphicsLost = true;
+    input.clear();
     saveManager.save();
+    if (mode === 'play' && !dialog && !game.busted) ui.show('pause');
     $('error').hidden = false;
-    $('error').textContent =
-      'Graphics interrupted. Reload this page to resume from your last save.';
+    $('error').textContent = 'Graphics interrupted. Waiting for the browser to restore WebGL.';
+  });
+  world.addEventListener('webglcontextrestored', () => {
+    try {
+      renderer = createRenderer(world);
+      renderer.render(game, mode, 0, look);
+      last = performance.now();
+      graphicsLost = false;
+      $('error').hidden = true;
+      $('error').textContent = '';
+    } catch {
+      $('error').textContent = 'Graphics could not recover. Reload this page to continue.';
+    }
   });
 
   renderer.render(game, 'title', 0.1, look);

@@ -326,24 +326,27 @@ const PCPolice = (() => {
       reportCrash(g, s.alert >= 2, makeCar);
       g.alert.level = s.alert;
       dispatch(g, s.alert, makeCar);
-      g.alert.unseen = clamp(Number(s.pursuit?.unseen) || 0, 0, 8);
+      const unseen = s.pursuit?.unseen;
+      g.alert.unseen = Number.isFinite(unseen) ? clamp(unseen, 0, 8) : 0;
       if (Number.isFinite(s.pursuit?.origin?.x) && Number.isFinite(s.pursuit?.origin?.z))
         g.alert.origin = { x: s.pursuit.origin.x, z: s.pursuit.origin.z };
       g.lastImpact = -10;
       const a = s.pursuit?.air;
       if (s.alert >= 4 && a && [a.x, a.z, a.h, a.alt].every(Number.isFinite))
         g.air = { x: a.x, z: a.z, h: a.h, alt: clamp(a.alt, 8, 90), id: 801 };
-      if (g.vehicle?.boat && Array.isArray(s.pursuit?.marine))
-        g.marine = s.pursuit.marine
+      if (g.vehicle?.boat && Array.isArray(s.pursuit?.marine)) {
+        const marine = s.pursuit.marine
           .slice(0, s.alert >= 5 ? 2 : 1)
-          .filter(m => sea(m) && Number.isFinite(m.h))
-          .map((m, k) => ({
-            x: m.x,
-            z: m.z,
-            h: m.h,
-            id: m.id === 811 ? 811 : 810 + k,
-            boat: true,
-          }));
+          .filter(m => sea(m) && Number.isFinite(m.h));
+        const firstId = marine[0]?.id === 811 ? 811 : 810;
+        g.marine = marine.map(({ x, z, h }, k) => ({
+          x,
+          z,
+          h,
+          id: k === 0 ? firstId : firstId === 810 ? 811 : 810,
+          boat: true,
+        }));
+      }
     }
   }
 

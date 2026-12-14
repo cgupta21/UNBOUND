@@ -114,15 +114,16 @@ function createRenderer(canvas) {
         lensPower = nextPower;
         gl.uniform1f(mu.lensPower, lensPower);
       }
-      if (c.patrol || c.cruiser)
+      if (c.patrol || c.cruiser) {
+        const paint = c.cruiser && PC.carColors.includes(c.color) ? c.color : '#24272d';
         draw(
-          cached('blackInterceptor', () => carModel('#24272d', 1)),
+          cached('interceptor' + paint, () => carModel(paint, 1)),
           c.x,
           0.08,
           c.z,
           c.h
         );
-      else
+      } else
         draw(
           cached((c.boat ? 's' : c.bike ? 'b' : 'c') + c.color + c.style, () =>
             c.boat ? speedboat(c.color) : c.bike ? motorcycle(c.color) : carModel(c.color, c.style)
@@ -213,7 +214,11 @@ function createRenderer(canvas) {
       }
 
     for (const n of game.people)
-      if (n.state !== 'riding' && cam.visible(n.x, n.z, 2, 110)) {
+      if (
+        n.state !== 'riding' &&
+        cam.visible(n.x, n.z, 2, 110) &&
+        (n.retireAfter === undefined || dist(n, p) < PC.displacedDriverRange)
+      ) {
         draw(
           cached('p' + n.color + n.skin + (n.id % 3) + !!n.protest, () =>
             personModel(n.color, n.skin, n.id, !!n.protest)

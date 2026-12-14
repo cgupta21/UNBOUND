@@ -45,9 +45,23 @@ npm run test:world
 npm run test:all
 ```
 
-Individual browser suites (`test:browser`, `test:mouse`, `test:mobile`, `test:map`, `test:fleet`, `test:skyline`, `test:chase`) run against Microsoft Edge locally and headless Chromium in CI (`CI=true` or `UNBOUND_BROWSER=chromium`). Verified locally: `test:world` (34/34 passing) and all 7 browser suites (`test:all`), plus `npm audit` (0 vulnerabilities) and identical SHA256 hashes for **UNBOUND.html** and **docs/index.html**.
+Individual browser suites (`test:browser`, `test:mouse`, `test:mobile`, `test:map`, `test:fleet`, `test:skyline`, `test:chase`) run against Microsoft Edge locally and headless Chromium in CI (`CI=true` or `UNBOUND_BROWSER=chromium`).
 
-## Deployment and known limitations
+## Release verification
 
-- **Deployment**: GitHub Pages serves **docs/index.html** from **main**. Set **UNBOUND_PLAYWRIGHT** if overriding the installed Playwright module path.
-- **Known limitations**: A WebGL-capable browser is required. Local cross-browser verification covered Microsoft Edge and headless Chromium; Firefox and WebKit Playwright binaries were not installed in the local test environment. Automatic GitHub Actions CI triggers remain set to `workflow_dispatch` pending final release authorization.
+The final integration gate passed **38/38 world tests** and **7/7 browser suites**, for **45/45 regression checks** with zero failures or skips. The standalone and GitHub Pages bundles are byte-identical.
+
+| Median wall time per 1,200 simulation ticks |     Before |  Release | Reduction |
+| ------------------------------------------- | ---------: | -------: | --------: |
+| Normal driving                              |   224.4 ms | 183.7 ms |     18.1% |
+| 100 vehicle takeovers                       | 1,400.0 ms | 432.4 ms |     69.1% |
+
+The stress fixture retained and restored all 110 vehicles. The earlier independent audit includes Playwright checks for Chromium, Edge, Firefox, and WebKit on Windows, plus a 15-minute hardware soak with WebGL recovery. See the [verification report](docs/VERIFICATION.md) for results, hardware details, and commands for the reproducible benchmark and soak scripts.
+
+## Deployment and limitations
+
+GitHub Pages serves **docs/index.html** from **main**. The GitHub Actions CI workflow runs by manual dispatch. Set `UNBOUND_PLAYWRIGHT` to override the Playwright module path.
+
+- UNBOUND requires WebGL. Software rendering can run substantially slower than hardware acceleration. The browser audit used emulated touch devices. Physical mobile devices and Apple Safari remain unverified.
+- Saves are local to the browser and site or file origin. The stale-tab guard preserves newer stored progress. Truly simultaneous LocalStorage writes can still race, and browser storage restrictions can prevent saving.
+- Large acquired fleets still add simulation and rendering cost. Acquired vehicles remain in the save as the fleet grows.

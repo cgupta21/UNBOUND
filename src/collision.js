@@ -121,6 +121,57 @@ const PCCollision = (() => {
 
   // --- Vehicle Contact & Pedestrian Collision ---
 
+  function createVehicleIndex() {
+    // The occupied vehicle is read at query time. Every other owned vehicle stays
+    // in its cell for the step. Traffic advances in order and is queried separately.
+    // The wider columns include the sea. Edge cells also cover outlying queries.
+    const minX = -140;
+    const columns = 29;
+    const buckets = [];
+    const used = [];
+    const candidates = [];
+    let active;
+    const column = x => Math.max(0, Math.min(columns - 1, Math.floor((x - minX) / GRID_CELL)));
+    const row = z => Math.max(0, Math.min(GRID_ROWS - 1, Math.floor((z - GRID_MIN_Z) / GRID_CELL)));
+
+    // The scratch result is valid until the next query on this index.
+    function nearby({ x, z }, radius) {
+      candidates.length = 0;
+      const left = column(x - radius);
+      const right = column(x + radius);
+      const bottom = row(z + radius);
+      for (let r = row(z - radius); r <= bottom; r++)
+        for (let c = left; c <= right; c++) {
+          const bucket = buckets[r * columns + c];
+          if (!bucket) continue;
+          for (const parked of bucket)
+            if (Math.abs(parked.x - x) <= radius && Math.abs(parked.z - z) <= radius)
+              candidates.push(parked);
+        }
+      if (active && Math.abs(active.x - x) <= radius && Math.abs(active.z - z) <= radius)
+        candidates.push(active);
+      // Contact resolution and first-hit pedestrian avoidance depend on fleet order.
+      if (candidates.length > 1) candidates.sort((a, b) => a.id - b.id);
+      return candidates;
+    }
+
+    return {
+      prepare(cars, vehicle) {
+        for (const bucket of used) bucket.length = 0;
+        used.length = 0;
+        active = vehicle;
+        for (const car of cars) {
+          if (car === active) continue;
+          const cell = row(car.z) * columns + column(car.x);
+          const bucket = (buckets[cell] ??= []);
+          if (!bucket.length) used.push(bucket);
+          bucket.push(car);
+        }
+        return nearby;
+      },
+    };
+  }
+
   function resolveVehicleContact(v, dx, dz, env) {
     const { solids, cars, traffic, clamp, dist } = env;
     const radius = v.bike ? 0.52 : 1.02,
@@ -226,6 +277,7 @@ const PCCollision = (() => {
   return {
     allowed,
     move,
+    createVehicleIndex,
     officerRoute,
     resolveVehicleContact,
     checkPedestrianHit,

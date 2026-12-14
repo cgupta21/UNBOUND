@@ -3,6 +3,7 @@ const PCNpc = (() => {
   const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
 
   const { xs, zs, clamp, dist, angle, corner, roadNode, neighbors, lane, signal, stops } = env;
+  const displacedDriverRange = 180;
 
   const pedColors = ['#ed8d47', '#74bbaf', '#eecc71', '#657ea4', '#e1839a', '#dcd1aa', '#829b66'];
   const first = [
@@ -189,7 +190,7 @@ const PCNpc = (() => {
             sidewalk = dest;
           }
         }
-    const id = g.people.length;
+    const id = g.nextPedestrianId++;
     g.people.push({
       ...g.people[id % 60],
       ...nearest,
@@ -198,6 +199,7 @@ const PCNpc = (() => {
       name: first[id % first.length],
       target: sidewalk,
       state: 'walk',
+      retireAfter: g.time + 8,
       wait: 0,
       step: 0,
       protest: { until: g.time + 2, vehicle: v.id },
@@ -243,7 +245,22 @@ const PCNpc = (() => {
 
   // --- Pedestrian & Traffic AI Ticks ---
 
-  function pedTick(g, n, dt) {
+  function retireDisplacedDrivers(g) {
+    // Displaced drivers occupy the end of the array. Preserve the ambient cast and
+    // keep drivers around while they protest, cross a street, or can still be seen.
+    for (let i = g.people.length - 1; i >= 0; i--) {
+      const person = g.people[i];
+      if (person.retireAfter === undefined) break;
+      if (
+        g.time >= person.retireAfter &&
+        person.state !== 'cross' &&
+        dist(person, g.player) >= displacedDriverRange
+      )
+        g.people.splice(i, 1);
+    }
+  }
+
+  function pedTick(g, n, dt, nearbyCars = () => g.cars) {
     if (n.state === 'host' || n.state === 'riding') return;
     if (n.protest) {
       if (g.time < n.protest.until) {
@@ -332,12 +349,8 @@ const PCNpc = (() => {
     }
     if (n.state === 'cross') {
       const ahead = { x: n.x + dx * 2.2, z: n.z + dz * 2.2 };
-      if (
-        [...g.traffic, ...g.cars].some(
-          c => !c.yielding && Math.abs(c.speed) > 0.5 && dist(c, ahead) < 3.3
-        )
-      )
-        return;
+      const moving = c => !c.yielding && Math.abs(c.speed) > 0.5 && dist(c, ahead) < 3.3;
+      if (g.traffic.some(moving) || nearbyCars(ahead, 3.3).some(moving)) return;
     }
     const v = g.vehicle;
     if (v && dist(v, n) < 3 && Math.abs(v.speed) > 2) {
@@ -356,7 +369,9 @@ const PCNpc = (() => {
         Math.abs(p.x - ahead.x) < 0.58 &&
         Math.abs(p.z - ahead.z) < 0.58
     );
-    const parked = g.cars.find(c => Math.abs(c.speed) < 0.5 && dist(c, ahead) < 2.55);
+    const parked = nearbyCars(ahead, 2.55).find(
+      c => Math.abs(c.speed) < 0.5 && dist(c, ahead) < 2.55
+    );
     let side = 0;
     if (avoid || parked) {
       const ob = parked || avoid;
@@ -368,7 +383,7 @@ const PCNpc = (() => {
     n.step += step * 4;
   }
 
-  function trafficTick(g, c, dt) {
+  function trafficTick(g, c, dt, nearbyCars = () => g.cars) {
     if (c.state === 'blocking') {
       c.blockTime -= dt;
       const turn = angle(c.h, c.blockHeading);
@@ -390,17 +405,15 @@ const PCNpc = (() => {
         x: u * u * c.start.x + 2 * u * t * c.control.x + t * t * c.end.x,
         z: u * u * c.start.z + 2 * u * t * c.control.z + t * t * c.end.z,
       };
-      c.yielding = [
-        ...g.traffic,
-        ...g.cars,
-        ...(g.vehicle ? [] : [g.player]),
-        ...g.people.filter(p => p.state === 'cross'),
-      ].some(
-        o =>
-          o !== c &&
-          dist(o, candidate) < (o.style != null ? 4.6 : 2.35) &&
-          dist(o, candidate) < dist(o, c)
-      );
+      const blocksTurn = o =>
+        o !== c &&
+        dist(o, candidate) < (o.style != null ? 4.6 : 2.35) &&
+        dist(o, candidate) < dist(o, c);
+      c.yielding =
+        g.traffic.some(blocksTurn) ||
+        nearbyCars(candidate, 4.6).some(blocksTurn) ||
+        (!g.vehicle && blocksTurn(g.player)) ||
+        g.people.some(p => p.state === 'cross' && blocksTurn(p));
       if (c.yielding) return;
       Object.assign(c, candidate);
       c.h = Math.atan2(
@@ -421,14 +434,17 @@ const PCNpc = (() => {
     const responding = c.patrol && g.alert;
     let speed = responding ? 14 + g.alert.level * 1.4 : c.cruise;
     if (left < 12 && !green && !responding) speed = Math.min(speed, Math.max(0, left * 1.5));
-    for (const other of [...g.traffic, ...g.cars, ...(g.vehicle ? [] : [g.player])]) {
-      if (other === c || (other.heli && other.alt > 3)) continue;
+    function slowFor(other) {
+      if (other === c || (other.heli && other.alt > 3)) return;
       const dx = other.x - c.x,
         dz = other.z - c.z,
         along = dx * l.dx + dz * l.dz;
       if (along > 0 && along < 11 && Math.abs(dx * l.dz - dz * l.dx) < 2.1)
         speed = Math.min(speed, Math.max(0, (along - 4.9) * 1.7));
     }
+    g.traffic.forEach(slowFor);
+    nearbyCars(c, 13.1).forEach(slowFor);
+    if (!g.vehicle) slowFor(g.player);
     if (
       g.people.some(
         p =>
@@ -452,7 +468,7 @@ const PCNpc = (() => {
       const routes = neighbors(c.b).filter(n => {
         const out = lane(c.b, n),
           exit = { x: c.b.x + out.rx + out.dx * 12, z: c.b.z + out.rz + out.dz * 12 };
-        const parked = g.cars.some(v => {
+        const parked = nearbyCars(exit, 46.1).some(v => {
           const dx = v.x - exit.x,
             dz = v.z - exit.z,
             ahead = dx * out.dx + dz * out.dz;
@@ -463,7 +479,8 @@ const PCNpc = (() => {
             Math.abs(dx * out.dz - dz * out.dx) < 2.1
           );
         });
-        return !parked && ![...g.traffic, ...g.cars].some(o => o !== c && dist(o, exit) < 6.0);
+        const blocksExit = o => o !== c && dist(o, exit) < 6;
+        return !parked && !g.traffic.some(blocksExit) && !nearbyCars(exit, 6).some(blocksExit);
       });
       const choices = responding ? routes : routes.filter(n => n.i !== c.a.i || n.j !== c.a.j);
       if (!choices.length) {
@@ -500,6 +517,8 @@ const PCNpc = (() => {
     takeTraffic,
     nearestPed,
     talkToNpc,
+    displacedDriverRange,
+    retireDisplacedDrivers,
     pedTick,
     trafficTick,
   };

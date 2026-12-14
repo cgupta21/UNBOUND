@@ -2,6 +2,7 @@ const { chromium } = require(process.env.UNBOUND_PLAYWRIGHT || 'playwright');
 const assert = require('node:assert/strict'),
   path = require('node:path'),
   { pathToFileURL } = require('node:url');
+const { Game } = require('../src/world.js');
 (async () => {
   const b = await chromium.launch({
     ...(process.env.CI || process.env.UNBOUND_BROWSER === 'chromium'
@@ -11,26 +12,33 @@ const assert = require('node:assert/strict'),
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   try {
-    const p = await b.newPage({
-      hasTouch: true,
-      isMobile: true,
-      viewport: { width: 320, height: 568 },
-    });
-    await p.goto(
-      process.env.UNBOUND_URL || pathToFileURL(path.resolve(__dirname, '../UNBOUND.html')).href
-    );
-    await p.locator('#begin').tap();
-    const seed = await p.evaluate(() => JSON.parse(localStorage.getItem('unbound-save-1')));
     for (const type of ['car', 'boat', 'heli']) {
+      const p = await b.newPage({
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width: 320, height: 568 },
+      });
+      const seed = new Game().save();
       const id = type === 'car' ? 0 : seed.cars.findIndex(v => v[type]);
       Object.assign(seed.player, { car: id, x: seed.cars[id].x, z: seed.cars[id].z });
       seed.alert = 6;
-      await p.addInitScript(s => localStorage.setItem('unbound-save-1', JSON.stringify(s)), seed);
-      await p.reload();
-      await p.locator('#begin').tap();
-      await p.waitForFunction(() =>
-        document.querySelector('#alertState').textContent.includes('AIR')
+      await p.addInitScript(s => {
+        localStorage.setItem('unbound-save-1', JSON.stringify(s));
+        let frame, time;
+        window.requestAnimationFrame = cb => ((frame = cb), 1);
+        window.showChaseFrame = () => {
+          time = Math.max(time || 0, performance.now()) + 115;
+          frame(time);
+        };
+      }, seed);
+      await p.goto(
+        process.env.UNBOUND_URL || pathToFileURL(path.resolve(__dirname, '../UNBOUND.html')).href
       );
+      await p.locator('#begin').tap();
+      await p.evaluate(() => window.showChaseFrame());
+      assert.match(await p.locator('#alertState').innerText(), /^★★★★★★ .*AIR/);
+      assert.equal(await p.locator('#gear').innerText(), type === 'heli' ? '0 m' : 'P');
+      if (type === 'boat') assert.match(await p.locator('#alertState').innerText(), /MARINE/);
       for (const [width, height] of [
         [320, 568],
         [568, 320],
@@ -38,7 +46,7 @@ const assert = require('node:assert/strict'),
         [844, 390],
       ]) {
         await p.setViewportSize({ width, height });
-        await p.waitForTimeout(130);
+        await p.evaluate(() => window.showChaseFrame());
         const issues = await p.evaluate(() => {
           const problems = [],
             rects = [];
@@ -65,8 +73,10 @@ const assert = require('node:assert/strict'),
         console.log(type, width, height, issues);
         assert.deepEqual(issues, []);
         await p.locator('#miniButton').tap();
+        assert.equal(await p.locator('#panelTitle').innerText(), 'City map');
         await p.locator('#closePanel').tap();
       }
+      await p.close();
     }
   } finally {
     await b.close();

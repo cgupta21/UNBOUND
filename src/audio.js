@@ -7,10 +7,16 @@ const PCAudio = (() => {
       engine,
       engineGain,
       audioOn = false,
+      toggleId = 0,
       nextNote = 0,
       note = 0;
     const sirens = new Map();
     let rotor;
+
+    function setSoundLabel() {
+      $('soundText').textContent = audioOn ? 'Audio on' : 'Audio off';
+      $('sound').setAttribute('aria-label', audioOn ? 'Turn audio off' : 'Turn audio on');
+    }
 
     function toggle() {
       const game = getGame();
@@ -28,12 +34,15 @@ const PCAudio = (() => {
           engine.start();
         }
         audioOn = !audioOn;
-        if (audioOn) {
-          audioCtx.resume();
-          nextNote = audioCtx.currentTime;
-        } else audioCtx.suspend();
-        $('soundText').textContent = audioOn ? 'Audio on' : 'Audio off';
-        $('sound').setAttribute('aria-label', audioOn ? 'Turn audio off' : 'Turn audio on');
+        const id = ++toggleId;
+        if (audioOn) nextNote = audioCtx.currentTime;
+        setSoundLabel();
+        (audioOn ? audioCtx.resume() : audioCtx.suspend()).catch(() => {
+          if (id !== toggleId) return;
+          audioOn = audioCtx.state === 'running';
+          setSoundLabel();
+          game.notify('Audio unavailable');
+        });
       } catch {
         game.notify('Audio unavailable');
       }

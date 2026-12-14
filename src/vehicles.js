@@ -9,7 +9,7 @@ const PCVehicles = (() => {
   // --- Helicopter Flight, Altitude & Landing ---
 
   function stepHelicopter(v, p, input, forward, turn, dt, env) {
-    const { buildings, props, xs, zs, cars, traffic, dist, clamp } = env;
+    const { buildings, props, xs, zs, nearbyCars, traffic, dist, clamp } = env;
     const clearance = (x, z) => {
       let floor = x < -40 ? 3 : 0;
       for (const b of buildings)
@@ -23,7 +23,9 @@ const PCVehicles = (() => {
           for (const side of [-1, 1])
             if (Math.hypot(x - laneX - side * 8.75, z - laneZ - side * 8.75) < 2)
               floor = Math.max(floor, 6);
-      if ([...cars, ...traffic].some(c => c !== v && dist(c, { x, z }) < 3.4))
+      const point = { x, z };
+      const blocksLanding = c => c !== v && dist(c, point) < 3.4;
+      if (nearbyCars(point, 3.4).some(blocksLanding) || traffic.some(blocksLanding))
         floor = Math.max(floor, 3);
       return floor;
     };

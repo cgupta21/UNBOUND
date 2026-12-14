@@ -25,7 +25,11 @@ for (const [token, file] of Object.entries({
   UI: 'ui.js',
   APP: 'app.js',
 })) {
-  page = page.replace('/*' + token + '*/', () => read(file));
+  const marker = '/*' + token + '*/';
+  const index = page.indexOf(marker);
+  if (index < 0 || page.indexOf(marker, index + marker.length) >= 0)
+    throw new Error('Expected exactly one ' + marker + ' marker in the build template');
+  page = page.replace(marker, () => read(file));
 }
 fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
 for (const file of ['UNBOUND.html', 'docs/index.html'])

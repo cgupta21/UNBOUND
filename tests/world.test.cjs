@@ -75,6 +75,11 @@ test('the paint shop charges once for the selected car and saves its new finish'
   const restored = new PC.Game(g.save());
   assert.equal(restored.vehicle.color, PC.carColors[1]);
   assert.equal(restored.money, 100);
+  restored.player.car = restored.cars.find(c => c.heli).id;
+  place(restored, PC.garage);
+  assert.equal(restored.canRespray(), false);
+  assert.equal(restored.respray(PC.carColors[0]), false);
+  assert.equal(restored.money, 100);
 });
 test('acceleration, steering, braking, car exit, walking and re-entry', () => {
   const g = game();
@@ -765,4 +770,138 @@ test('spatial collision grid matches linear solid checks across cell boundaries'
       assert.equal(PC.allowed({ x, z }, r), expected, `mismatch at (${x}, ${z})`);
     }
   }
+});
+
+test('corrupt vehicle records cannot relocate a helicopter or shift saved player and passenger cars', () => {
+  const base = game().save();
+  const id = base.cars.length + 1;
+  base.cars.push(
+    { acquired: true, heli: true, x: '-23', z: 49, h: 0, alt: 20 },
+    { ...base.cars[0], acquired: true, style: { value: 'coupe' } }
+  );
+  base.player.car = id;
+  base.job = { id: 'fare', stage: 1, passengerCar: id };
+  const restored = new PC.Game(JSON.parse(JSON.stringify(base)));
+  assert.equal(restored.cars.filter(v => v.heli).length, 1);
+  assert.equal(restored.vehicle.id, id - 1);
+  assert.equal(restored.vehicle.heli, undefined);
+  assert.equal(restored.vehicle.style, 0);
+  assert.equal(restored.job.passengerCar, restored.vehicle.id);
+});
+
+test('save recovery keeps distinct marine units and bounds the time-trial timer', () => {
+  const save = game().save();
+  const boat = save.cars.findIndex(v => v.boat);
+  Object.assign(save.player, { x: -45, z: 44, car: boat });
+  save.alert = 5;
+  save.pursuit = {
+    unseen: { seconds: 6 },
+    marine: [
+      { x: -56, z: 48, h: 0, id: 811 },
+      { x: -68, z: 30, h: 0, id: 811 },
+    ],
+  };
+  save.job = { id: 'rally', stage: 1, remaining: 90000 };
+  const restored = new PC.Game(save);
+  assert.equal(restored.alert.unseen, 0);
+  assert.deepEqual(
+    restored.marine.map(unit => unit.id),
+    [811, 810]
+  );
+  assert.equal(restored.job.remaining, 90);
+});
+
+test('owned vehicle indexing preserves contact order and handles the occupied vehicle crossing cells', () => {
+  const { createVehicleIndex, resolveVehicleContact } = require('../src/collision.js');
+  const { clamp, dist } = PC;
+  const index = createVehicleIndex();
+  const rand = PC.seed(916);
+  const center = { x: 20, z: 20 };
+  const cars = Array.from({ length: 110 }, (_, id) => ({
+    id,
+    x: id < 9 ? center.x - 6 + rand() * 12 : 35 + rand() * 340,
+    z: id < 9 ? center.z - 6 + rand() * 12 : -210 + rand() * 350,
+    h: rand() * Math.PI * 2,
+    speed: 0,
+    ...(id === 1 ? { heli: true, alt: 16 } : { bike: id % 3 === 0 }),
+  }));
+  const traffic = [{ x: 19.8, z: 17, h: 0, speed: 5, a: {} }];
+  const env = { solids: [], clamp, dist, traffic };
+  const active = cars[5];
+  const nearby = index.prepare(cars, active);
+  for (const point of [center, { x: -129, z: -211 }, { x: 419, z: 147 }]) {
+    Object.assign(active, point);
+    assert.deepEqual(
+      nearby(point, 7),
+      cars.filter(c => Math.abs(c.x - point.x) <= 7 && Math.abs(c.z - point.z) <= 7)
+    );
+  }
+  let impacts = 0;
+  for (let i = 0; i < 80; i++) {
+    const linear = {
+      id: 5,
+      x: center.x + (rand() - 0.5) * 9,
+      z: center.z + (rand() - 0.5) * 9,
+      h: rand() * Math.PI * 2,
+      speed: i % 2 ? 12 : -6,
+      bike: i % 3 === 0,
+    };
+    const dx = (Math.sin(linear.h) * linear.speed) / 120;
+    const dz = (-Math.cos(linear.h) * linear.speed) / 120;
+    const indexed = { ...linear };
+    const expected = resolveVehicleContact(linear, dx, dz, {
+      ...env,
+      cars: cars.filter(c => c.id !== linear.id),
+    });
+    const result = resolveVehicleContact(indexed, dx, dz, {
+      ...env,
+      cars: index
+        .prepare(cars, active)(indexed, 7)
+        .filter(c => c.id !== indexed.id),
+    });
+    assert.equal(result, expected);
+    assert.deepEqual(indexed, linear);
+    if (result) impacts++;
+  }
+  assert.ok(impacts > 0);
+});
+
+test('a displaced driver retires out of sight after the grace period without changing vehicle ownership', () => {
+  const g = game();
+  const ambient = [...g.people];
+  const driver = g.traffic.find(c => !c.patrol);
+  function acquire(x, z) {
+    Object.assign(driver, { x, z, h: 0, speed: 0 });
+    Object.assign(g.player, { x: x + 2.1, z, car: null });
+    assert.equal(g.nearestCar(), driver);
+    assert.equal(g.toggleCar(), true);
+    return g.people.at(-1);
+  }
+  const displaced = acquire(3.25, -200);
+  const originalCar = g.vehicle;
+  const distant = { x: 300, z: 100, car: null };
+  Object.assign(g.player, distant);
+  g.time = displaced.protest.until - 0.1;
+  g.streetTick(1 / 120);
+  assert.ok(g.people.includes(displaced));
+  g.time = displaced.retireAfter + 0.1;
+  Object.assign(displaced, { state: 'cross', target: { x: displaced.x + 5, z: displaced.z } });
+  g.streetTick(1 / 120);
+  assert.ok(g.people.includes(displaced));
+  displaced.state = 'walk';
+  Object.assign(g.player, { x: displaced.x, z: displaced.z, car: null });
+  g.streetTick(1 / 120);
+  assert.equal(g.nearestPed(), displaced);
+  Object.assign(g.player, distant);
+  g.streetTick(1 / 120);
+  assert.deepEqual(g.people, ambient);
+  assert.equal(g.cars[originalCar.id], originalCar);
+  assert.ok(acquire(71.25, -200).id > displaced.id);
+  const currentId = g.vehicle.id;
+  const restored = new PC.Game(JSON.parse(JSON.stringify(g.save())));
+  assert.equal(restored.vehicle.id, currentId);
+  assert.equal(restored.vehicle.acquired, true);
+  assert.equal(restored.cars[originalCar.id].acquired, true);
+  assert.equal(restored.cars.length, g.cars.length);
+  assert.equal(restored.people.length, ambient.length);
 });

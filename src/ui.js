@@ -14,7 +14,7 @@ const PCUI = (() => {
     getWaypoint,
     setWaypoint,
     getInput,
-    renderer,
+    getRenderer,
     saveManager,
     map,
     district,
@@ -262,7 +262,7 @@ const PCUI = (() => {
           $('begin').innerHTML = 'Continue game <span>▶</span>';
           setSaved(game.save());
           $('titlePlace').textContent = district(game.cars[0]);
-          renderer.reset();
+          getRenderer().reset();
           break;
       }
     });
@@ -279,7 +279,7 @@ const PCUI = (() => {
       game.dirty = true;
       getInput().clear();
       setLook(game.player.h);
-      renderer.reset();
+      getRenderer().reset();
       saveManager.save();
       updateHud();
     };
@@ -335,6 +335,7 @@ const PCUI = (() => {
       if (arrestHidden !== prevArrestHidden) {
         prevArrestHidden = arrestHidden;
         hud.arrest.hidden = arrestHidden;
+        if (!arrestHidden) $('release').focus({ preventScroll: true });
       }
       if (game.busted) {
         setText(hud.arrestInfo, 'Police caught you. Fine: $' + game.busted.fine + '.');
@@ -414,11 +415,10 @@ const PCUI = (() => {
                 : v && Math.abs(v.speed) > 1.7
                   ? 'Stop at the marker'
                   : '<kbd>' + use + '</kbd> ' + o.action;
-      } else if (v && PC.dist(p, PC.garage) < 10.5)
-        prompt =
-          Math.abs(v.speed) < 1.7
-            ? '<kbd>' + use + '</kbd> Open paint shop'
-            : 'Stop for Palma Auto';
+      } else if (v && !v.boat && !v.heli && PC.dist(p, PC.garage) <= 10.5)
+        prompt = game.canRespray()
+          ? '<kbd>' + use + '</kbd> Open paint shop'
+          : 'Stop for Palma Auto';
       else if (!v) {
         const film = PC.film.some((f, i) => !game.found.includes(i) && PC.dist(p, f) < 3.5),
           npc = game.nearestPed();
@@ -510,7 +510,7 @@ const PCUI = (() => {
       }
       const waypoint = getWaypoint(),
         dest = o || waypoint,
-        point = !game.room && dest && renderer.project(dest.x, 3.7, dest.z);
+        point = !game.room && dest && getRenderer().project(dest.x, 3.7, dest.z);
       if (
         point &&
         point.dep < 125 &&

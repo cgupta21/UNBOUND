@@ -3,7 +3,8 @@
 
   const $ = id => document.getElementById(id),
     world = $('world');
-  let saved = PCSave.loadSave();
+  const loaded = PCSave.loadSave();
+  let saved = loaded.data;
   const game = new PC.Game(saved);
   let renderer;
   try {
@@ -21,7 +22,8 @@
     lastSave = 0,
     look = game.player.h,
     waypoint = null,
-    input = null;
+    input = null,
+    graphicsLost = false;
 
   if (PCSave.isValidSave(saved)) $('begin').innerHTML = 'Continue game <span>▶</span>';
 
@@ -47,6 +49,7 @@
   const saveManager = PCSave.createSaveManager({
     getGame: () => game,
     getMode: () => mode,
+    initialSave: loaded.raw,
   });
 
   const audio = PCAudio.createAudio({
@@ -91,7 +94,7 @@
       waypoint = v;
     },
     getInput: () => input,
-    renderer,
+    getRenderer: () => renderer,
     saveManager,
     map,
     district,
@@ -145,7 +148,7 @@
   // --- Game Commands & Input Bindings ---
 
   function command(cmd) {
-    if (game.busted) return;
+    if (game.busted || graphicsLost) return;
     if (mode !== 'play') return;
     if (['pause', 'map', 'jobs', 'help'].includes(cmd)) {
       ui.show(cmd);
@@ -188,12 +191,7 @@
           input.clear();
           saveManager.save();
         }
-      } else if (
-        game.vehicle &&
-        PC.dist(game.player, PC.garage) < 10.5 &&
-        Math.abs(game.vehicle.speed) < 1.7
-      )
-        ui.show('garage');
+      } else if (game.canRespray()) ui.show('garage');
       else game.interact();
     }
     ui.updateHud();
@@ -204,7 +202,7 @@
     stick: $('stick'),
     panel: ui.panel,
     clamp: PC.clamp,
-    isPlaying: () => mode === 'play',
+    isPlaying: () => mode === 'play' && !graphicsLost,
     getDialog: () => dialog,
     isBusted: () => !!game.busted,
     getVehicle: () => game.vehicle,
@@ -230,7 +228,7 @@
   function frame(now) {
     const dt = Math.min(0.12, Math.max(0.001, (now - last) / 1000));
     last = now;
-    if (!dialog) {
+    if (!dialog && !graphicsLost) {
       const state = input.getState();
       accumulator += dt;
       while (accumulator >= fixed) {
@@ -238,8 +236,7 @@
           if (!game.vehicle) look += input.lookTurn() * fixed * 1.8;
           game.tick(fixed, state, look);
         } else {
-          for (const c of game.traffic) game.trafficTick(c, fixed);
-          for (const n of game.people) game.pedTick(n, fixed);
+          game.streetTick(fixed);
           game.time += fixed;
         }
         accumulator -= fixed;
@@ -249,7 +246,10 @@
         ui.updateHud();
         lastHud = now;
       }
-      if (mode === 'play' && (game.dirty || now - lastSave > 4500)) {
+      if (
+        mode === 'play' &&
+        ((game.dirty && saveManager.isStorageAvailable()) || now - lastSave > 4500)
+      ) {
         saveManager.save();
         lastSave = now;
       }
@@ -260,10 +260,24 @@
 
   world.addEventListener('webglcontextlost', e => {
     e.preventDefault();
+    graphicsLost = true;
+    input.clear();
     saveManager.save();
+    if (mode === 'play' && !dialog && !game.busted) ui.show('pause');
     $('error').hidden = false;
-    $('error').textContent =
-      'Graphics interrupted. Reload this page to resume from your last save.';
+    $('error').textContent = 'Graphics interrupted. Waiting for the browser to restore WebGL.';
+  });
+  world.addEventListener('webglcontextrestored', () => {
+    try {
+      renderer = createRenderer(world);
+      renderer.render(game, mode, 0, look);
+      last = performance.now();
+      graphicsLost = false;
+      $('error').hidden = true;
+      $('error').textContent = '';
+    } catch {
+      $('error').textContent = 'Graphics could not recover. Reload this page to continue.';
+    }
   });
 
   renderer.render(game, 'title', 0.1, look);

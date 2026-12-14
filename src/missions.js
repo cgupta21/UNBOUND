@@ -198,7 +198,7 @@ const PCMissions = (() => {
 
   // --- Mission State Serialization & Restoration ---
 
-  function restoreMissions(g, s) {
+  function restoreMissions(g, s, carIds) {
     g.done = Array.isArray(s.done)
       ? [...new Set(s.done.filter(id => contracts.some(c => c.id === id)))]
       : [];
@@ -217,12 +217,13 @@ const PCMissions = (() => {
       g.job = {
         id: j.id,
         stage: j.stage,
-        remaining: j.id === 'rally' && j.stage > 0 ? j.remaining : null,
+        remaining: j.id === 'rally' && j.stage > 0 ? Math.min(90, j.remaining) : null,
       };
       if (j.id === 'fare') {
         if (j.stage === 1) {
           g.sol.state = 'riding';
-          g.job.passengerCar = g.cars[j.passengerCar]?.id ?? g.player.car ?? 0;
+          const carId = Number.isInteger(j.passengerCar) ? carIds[j.passengerCar] : undefined;
+          g.job.passengerCar = carId ?? g.player.car ?? 0;
         } else Object.assign(g.sol, { x: stops.hotel.x, z: stops.hotel.z });
       }
     }

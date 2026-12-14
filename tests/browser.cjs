@@ -2,11 +2,186 @@
 const { chromium } = require(process.env.UNBOUND_PLAYWRIGHT || 'playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { createServer } = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const url = pathToFileURL(path.resolve(__dirname, '../UNBOUND.html')).href;
 const captures = process.env.UNBOUND_CAPTURES || os.tmpdir();
+
+async function testBrowserRecovery(browser) {
+  const page = await browser.newPage({ viewport: { width: 800, height: 520 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.addInitScript(() => {
+      let frame;
+      let time;
+      window.requestAnimationFrame = cb => ((frame = cb), 1);
+      window.advance = n => {
+        time = Math.max(time || 0, performance.now());
+        while (n--) frame((time += 100));
+      };
+      window.blockedSaves = 0;
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (window.blockSaves && key === 'unbound-save-1') {
+          window.blockedSaves++;
+          throw new DOMException('Test storage unavailable', 'QuotaExceededError');
+        }
+        return setItem.call(this, key, value);
+      };
+      const resume = AudioContext.prototype.resume;
+      const suspend = AudioContext.prototype.suspend;
+      AudioContext.prototype.resume = function () {
+        window.recoveryAudio = this;
+        return resume.call(this);
+      };
+      AudioContext.prototype.suspend = function () {
+        if (window.rejectAudioToggle)
+          return Promise.reject(new DOMException('Test audio unavailable', 'InvalidStateError'));
+        return suspend.call(this);
+      };
+    });
+    await page.goto(url);
+    await page.locator('#walkStart').click();
+    await page.waitForFunction(() => window.recoveryAudio?.state === 'running');
+    await page.evaluate(() => (window.rejectAudioToggle = true));
+    await page.locator('#sound').click();
+    await page.evaluate(() => window.advance(2));
+    assert.equal(await page.locator('#soundText').textContent(), 'Audio on');
+    assert.match(await page.locator('#notification').textContent(), /Audio unavailable/);
+    const snapshot = () => page.evaluate(() => JSON.parse(localStorage.getItem('unbound-save-1')));
+    const initial = await snapshot();
+    await page.keyboard.down('w');
+    await page.keyboard.down('ArrowUp');
+    await page.keyboard.up('w');
+    await page.evaluate(() => window.advance(5));
+    await page.keyboard.up('ArrowUp');
+    await page.keyboard.press('Escape');
+    assert.ok((await snapshot()).player.z < initial.player.z - 0.5);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.advance(50));
+
+    await page.keyboard.press('j');
+    await page.evaluate(() => (window.blockSaves = true));
+    await page.locator('[data-job="vinyl"]').click();
+    await page.evaluate(() => window.advance(5));
+    assert.equal(await page.evaluate(() => window.blockedSaves), 1);
+    assert.equal((await snapshot()).job, null);
+    await page.evaluate(() => {
+      window.blockSaves = false;
+      window.advance(50);
+    });
+    assert.equal((await snapshot()).job.id, 'vinyl');
+    await page.keyboard.press('Escape');
+    assert.match(await page.locator('#panelBody').innerText(), /Progress saved/);
+    await page.keyboard.press('Escape');
+
+    await page.evaluate(async () => {
+      const canvas = document.querySelector('#world');
+      const gl = canvas.getContext('webgl');
+      const before = gl.getParameter(gl.CURRENT_PROGRAM);
+      const extension = gl.getExtension('WEBGL_lose_context');
+      if (!extension) throw new Error('Test requires WEBGL_lose_context');
+      const lost = new Promise(resolve =>
+        canvas.addEventListener('webglcontextlost', resolve, { once: true })
+      );
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Timed out waiting for WebGL recovery')), 8000)
+      );
+      extension.loseContext();
+      await Promise.race([lost, timeout]);
+      if (document.querySelector('#error').hidden) throw new Error('Missing context-loss status');
+      const restored = new Promise(resolve =>
+        canvas.addEventListener('webglcontextrestored', resolve, { once: true })
+      );
+      setTimeout(() => extension.restoreContext(), 0);
+      await Promise.race([restored, timeout]);
+      const after = gl.getParameter(gl.CURRENT_PROGRAM);
+      if (!after || after === before || gl.getError() !== gl.NO_ERROR)
+        throw new Error('WebGL scene was not rebuilt');
+    });
+    assert.ok(await page.locator('#error').isHidden());
+    assert.equal(await page.locator('#panelTitle').textContent(), 'Paused');
+    await page.locator('[data-ui="resume"]').click();
+    const restored = await snapshot();
+    await page.keyboard.down('w');
+    await page.evaluate(() => window.advance(5));
+    await page.keyboard.up('w');
+    await page.keyboard.press('Escape');
+    assert.ok((await snapshot()).player.z < restored.player.z - 0.5);
+
+    await page.evaluate(() => {
+      const key = 'unbound-save-1';
+      const newer = JSON.parse(localStorage.getItem(key));
+      newer.money = 900;
+      localStorage.setItem(key, JSON.stringify(newer));
+    });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    assert.equal((await snapshot()).money, 900);
+    assert.match(await page.locator('#panelBody').innerText(), /Saving is unavailable/);
+    assert.deepEqual(errors, []);
+    console.log(
+      'Alternate keys, storage retry, stale-save guard, and restored WebGL gameplay passed'
+    );
+  } finally {
+    await page.close();
+  }
+}
+
+async function testStaleTab(browser) {
+  const html = fs.readFileSync(path.resolve(__dirname, '../UNBOUND.html'));
+  const server = createServer((request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html' });
+    response.end(request.url === '/' ? html : '<title>Navigation complete</title>');
+  });
+  const context = await browser.newContext();
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    await context.addInitScript(() => {
+      window.requestAnimationFrame = () => 1;
+    });
+    const older = await context.newPage();
+    await older.goto(origin);
+    await older.locator('#begin').click();
+    await older.keyboard.press('Escape');
+
+    const writer = await context.newPage();
+    await writer.goto(origin);
+    await writer.locator('#begin').click();
+    await writer.locator('#jobCard').click();
+    await writer.locator('[data-job="vinyl"]').click();
+    await writer.keyboard.press('Escape');
+    const snapshot = page => page.evaluate(() => localStorage.getItem('unbound-save-1'));
+    const newer = await snapshot(writer);
+    assert.equal(JSON.parse(newer).job.id, 'vinyl');
+
+    await older.bringToFront();
+    await older.locator('[data-ui="resume"]').click();
+    await older.keyboard.press('Escape');
+    assert.match(await older.locator('#panelBody').innerText(), /Saving is unavailable/);
+    assert.equal(await snapshot(older), newer);
+    await older.goto(origin + '/away');
+    assert.equal(await snapshot(writer), newer);
+    console.log('A stale same-origin tab preserved the newer contract on pause and navigation');
+  } finally {
+    try {
+      await context.close();
+    } finally {
+      if (server.listening)
+        await new Promise((resolve, reject) =>
+          server.close(error => (error ? reject(error) : resolve()))
+        );
+    }
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({
     ...(process.env.CI || process.env.UNBOUND_BROWSER === 'chromium'
@@ -16,6 +191,8 @@ async function main() {
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   try {
+    await testBrowserRecovery(browser);
+    await testStaleTab(browser);
     const context = await browser.newContext({
       viewport: { width: 1240, height: 760 },
       deviceScaleFactor: 1,
@@ -240,7 +417,8 @@ async function main() {
     await pursuit.evaluate(() => window.advance(180));
     assert.ok(await pursuit.locator('#arrest').isVisible());
     assert.match(await pursuit.locator('#arrestInfo').innerText(), /130/);
-    await pursuit.locator('#release').click();
+    assert.equal(await pursuit.evaluate(() => document.activeElement.id), 'release');
+    await pursuit.keyboard.press('Enter');
     assert.ok(await pursuit.locator('#arrest').isHidden());
     await pursuit.close();
     console.log('NPC collision, WANTED, police capture, BUSTED and release passed');

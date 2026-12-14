@@ -62,12 +62,14 @@ const PC = (() => {
       this.player = { x: 3.25, z: 48, h: 0, car: 0, walk: 0 };
       this.traffic = [];
       this.people = [];
+      this.carIndex = collision.createVehicleIndex();
       this.alert = null;
       this.lastImpact = -10;
       this.air = null;
       this.marine = [];
       npc.spawnTraffic(this, car, carColors);
       npc.spawnPeople(this);
+      this.nextPedestrianId = this.people.length;
       for (const dock of docks)
         this.cars.push({ ...car(this.cars.length, dock.x, dock.z, 0, '#dc80ac'), boat: true });
       if (save) this.restore(save);
@@ -83,7 +85,7 @@ const PC = (() => {
         : { x: -46, z: 64, h: 0, boat: true, id: 820 };
     }
     get vehicle() {
-      return this.player.car === null ? null : this.cars.find(c => c.id === this.player.car);
+      return this.player.car === null ? null : this.cars[this.player.car];
     }
     notify(title, detail = '') {
       this.notice = { title, detail, until: this.time + 4 };
@@ -213,11 +215,15 @@ const PC = (() => {
         if (ped) npc.talkToNpc(this, ped);
       }
     }
+    canRespray() {
+      const v = this.vehicle;
+      return (
+        !!v && !v.boat && !v.heli && dist(this.player, garage) <= 10.5 && Math.abs(v.speed) <= 1.7
+      );
+    }
     respray(color) {
       if (
-        !this.vehicle ||
-        dist(this.player, garage) > 10.5 ||
-        Math.abs(this.vehicle.speed) > 1.7 ||
+        !this.canRespray() ||
         !carColors.includes(color) ||
         this.vehicle.color === color ||
         this.money < 80
@@ -249,16 +255,21 @@ const PC = (() => {
     patrolTick(dt) {
       police.patrolTick(this, dt, car);
     }
-    pedTick(n, dt) {
-      npc.pedTick(this, n, dt);
+    pedTick(n, dt, nearbyCars) {
+      npc.pedTick(this, n, dt, nearbyCars);
     }
-    trafficTick(c, dt) {
-      npc.trafficTick(this, c, dt);
+    trafficTick(c, dt, nearbyCars) {
+      npc.trafficTick(this, c, dt, nearbyCars);
     }
-    driveContact(v, dx, dz) {
+    streetTick(dt, nearbyCars = this.carIndex.prepare(this.cars, this.vehicle)) {
+      npc.retireDisplacedDrivers(this);
+      for (const c of this.traffic) this.trafficTick(c, dt, nearbyCars);
+      for (const n of this.people) this.pedTick(n, dt, nearbyCars);
+    }
+    driveContact(v, dx, dz, nearbyCars = this.carIndex.prepare(this.cars, v)) {
       return collision.resolveVehicleContact(v, dx, dz, {
         solids,
-        cars: this.cars,
+        cars: nearbyCars(v, 7),
         traffic: this.traffic,
         clamp,
         dist,
@@ -298,6 +309,7 @@ const PC = (() => {
       this.clock = (this.clock + dt / 100) % 24;
       const p = this.player,
         v = this.vehicle,
+        nearbyCars = this.carIndex.prepare(this.cars, v),
         forward = +!!input.up - +!!input.down,
         turn = vehicles.computeTurn(input, v, clamp);
       if (v?.heli) {
@@ -306,7 +318,7 @@ const PC = (() => {
           props,
           xs,
           zs,
-          cars: this.cars,
+          nearbyCars,
           traffic: this.traffic,
           dist,
           clamp,
@@ -317,7 +329,7 @@ const PC = (() => {
         const old = { x: v.x, z: v.z },
           { dx, dz } = vehicles.stepRoadVehicle(v, input, forward, turn, dt, clamp);
         const impactSpeed = Math.abs(v.speed),
-          contact = this.driveContact(v, dx, dz);
+          contact = this.driveContact(v, dx, dz, nearbyCars);
         if (contact?.a && impactSpeed > 7) this.reportCrash();
         if (collision.checkPedestrianHit(v, old, this.people, dist)) {
           this.reportCrash(true);
@@ -332,14 +344,12 @@ const PC = (() => {
           old = { x: p.x, z: p.z };
         p.h = h;
         move(p, Math.sin(h) * s, -Math.cos(h) * s, 0.4);
-        if (
-          [...this.cars, ...this.traffic].some(c => dist(c, p) < 1.65 && dist(c, p) < dist(c, old))
-        )
+        const blocksStep = c => dist(c, p) < 1.65 && dist(c, p) < dist(c, old);
+        if (nearbyCars(p, 1.65).some(blocksStep) || this.traffic.some(blocksStep))
           Object.assign(p, old);
         p.walk += dist(p, old) * 4;
       }
-      for (const c of this.traffic) this.trafficTick(c, dt);
-      for (const n of this.people) this.pedTick(n, dt);
+      this.streetTick(dt, nearbyCars);
       this.patrolTick(dt);
       missions.tickTimer(this, dt, 'Try the coastline time trial again from Jobs.');
     }
@@ -397,8 +407,11 @@ const PC = (() => {
       if (Number.isFinite(s.clock)) this.clock = ((s.clock % 24) + 24) % 24;
       const valid = (p, r) =>
         p && Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.h) && allowed(p, r);
+      const savedCars = Array.isArray(s.cars) ? s.cars : [];
+      const carIds = this.cars.map(c => c.id);
+      const stockCount = this.cars.length;
       this.cars.forEach((c, i) => {
-        const p = s.cars?.[i];
+        const p = savedCars[i];
         if (c.boat ? sea(p) && Number.isFinite(p.h) : valid(p, 1.4))
           Object.assign(c, {
             x: p.x,
@@ -408,17 +421,21 @@ const PC = (() => {
             color: carColors.includes(p.color) ? p.color : c.color,
           });
       });
-      for (const p of Array.isArray(s.cars) ? s.cars.slice(this.cars.length) : []) {
+      for (let i = stockCount; i < savedCars.length; i++) {
+        const p = savedCars[i];
         if (!p?.acquired) continue;
         if (
           p.heli &&
           Number.isFinite(p.alt) &&
           Number.isFinite(p.h) &&
+          Number.isFinite(p.x) &&
+          Number.isFinite(p.z) &&
           p.x >= -130 &&
           p.x <= 420 &&
           p.z >= -216 &&
           p.z <= 148
         ) {
+          carIds[i] = this.cars.length;
           this.cars.push({
             ...car(this.cars.length, p.x, p.z, p.h, '#455668'),
             acquired: true,
@@ -428,6 +445,7 @@ const PC = (() => {
           continue;
         }
         if (p.policeBoat && sea(p) && Number.isFinite(p.h)) {
+          carIds[i] = this.cars.length;
           this.cars.push({
             ...car(this.cars.length, p.x, p.z, p.h, '#374f72'),
             acquired: true,
@@ -438,6 +456,7 @@ const PC = (() => {
           continue;
         }
         if (!valid(p, 0.35)) continue;
+        carIds[i] = this.cars.length;
         this.cars.push({
           ...car(
             this.cars.length,
@@ -445,7 +464,7 @@ const PC = (() => {
             p.z,
             p.h,
             carColors.includes(p.color) || p.color === '#455668' ? p.color : carColors[0],
-            clamp(p.style | 0, 0, 2)
+            Number.isInteger(p.style) ? clamp(p.style, 0, 2) : 0
           ),
           acquired: true,
           bike: !!p.bike,
@@ -453,7 +472,8 @@ const PC = (() => {
           lightsOff: p.lightsOff === true,
         });
       }
-      const carIdx = s.player?.car;
+      const savedCarIdx = s.player?.car;
+      const carIdx = Number.isInteger(savedCarIdx) ? carIds[savedCarIdx] : savedCarIdx;
       const validCarIdx =
         carIdx === null || (Number.isInteger(carIdx) && carIdx >= 0 && carIdx < this.cars.length);
       const targetCar = validCarIdx && carIdx !== null ? this.cars[carIdx] : null;
@@ -494,7 +514,7 @@ const PC = (() => {
         };
       }
       police.restorePursuit(this, s, car);
-      missions.restoreMissions(this, s);
+      missions.restoreMissions(this, s, carIds);
     }
   }
   return {
@@ -518,6 +538,7 @@ const PC = (() => {
     carColors,
     docks,
     rooms,
+    displacedDriverRange: npc.displacedDriverRange,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PC;

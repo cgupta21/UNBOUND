@@ -15,7 +15,7 @@ function createInput({
 }) {
   // --- Input State & Key Mappings ---
 
-  const keys = {},
+  const pressed = new Map(),
     touchInput = {},
     held = new Map();
 
@@ -134,7 +134,8 @@ function createInput({
     endDrag();
     centerStick();
     held.clear();
-    for (const input of [keys, touchInput]) for (const key of Object.keys(input)) delete input[key];
+    pressed.clear();
+    for (const key of Object.keys(touchInput)) delete touchInput[key];
   }
 
   world.onpointerdown = e => {
@@ -188,7 +189,7 @@ function createInput({
       if (!e.repeat) onCloseDialog();
       return;
     }
-    if (!isPlaying()) return;
+    if (!isPlaying() || isBusted()) return;
     if (e.code === 'Enter' && dialog) return;
     if (commands[e.code]) {
       e.preventDefault();
@@ -197,13 +198,13 @@ function createInput({
     }
     if (!dialog && actions[e.code]) {
       e.preventDefault();
-      keys[e.code === 'Space' && getVehicle()?.heli ? 'rise' : actions[e.code]] = true;
+      if (!pressed.has(e.code))
+        pressed.set(e.code, e.code === 'Space' && getVehicle()?.heli ? 'rise' : actions[e.code]);
     }
   });
 
   window.addEventListener('keyup', e => {
-    if (e.code === 'Space') delete keys.rise;
-    if (actions[e.code]) delete keys[actions[e.code]];
+    pressed.delete(e.code);
   });
 
   window.addEventListener('blur', () => {
@@ -218,11 +219,20 @@ function createInput({
     }
   });
 
+  function keyHeld(action) {
+    for (const value of pressed.values()) if (value === action) return true;
+    return false;
+  }
+
   return {
     clear,
     endDrag,
-    getState: () => ({ ...keys, ...touchInput, mouseSteer }),
-    isSprinting: () => !!(keys.brake || touchInput.brake),
-    lookTurn: () => +!!keys.lookRight - +!!keys.lookLeft,
+    getState() {
+      const state = { ...touchInput, mouseSteer };
+      for (const action of pressed.values()) state[action] = true;
+      return state;
+    },
+    isSprinting: () => keyHeld('brake') || !!touchInput.brake,
+    lookTurn: () => +keyHeld('lookRight') - +keyHeld('lookLeft'),
   };
 }
