@@ -1,0 +1,15 @@
+{
+  "name": "unbound",
+  "private": true,
+  "version": "1.0.0",
+  "description": "UNBOUND open-world browser game",
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node --test tests/world.test.cjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}

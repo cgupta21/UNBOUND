@@ -1,6 +1,6 @@
 # UNBOUND
 
-*No Rules. No Limits. Your World.*
+_No Rules. No Limits. Your World._
 
 [Play UNBOUND in your browser](https://cgupta21.github.io/UNBOUND/)
 
@@ -8,15 +8,15 @@ Explore a coastal city on foot, drive cars and motorcycles, pilot a helicopter, 
 
 ## Controls
 
-| Action | Key |
-| --- | --- |
-| Walk, drive, steer or fly forward | WASD or arrow keys |
-| Board or exit a vehicle | F or Enter |
-| Talk, open doors or complete a handoff | E |
-| Sprint on foot | Shift |
-| Climb or descend in the helicopter | Space / C |
-| Open map / jobs / controls | M / J / H |
-| Pause | Esc |
+| Action                                 | Key                |
+| -------------------------------------- | ------------------ |
+| Walk, drive, steer or fly forward      | WASD or arrow keys |
+| Board or exit a vehicle                | F or Enter         |
+| Talk, open doors or complete a handoff | E                  |
+| Sprint on foot                         | Shift              |
+| Climb or descend in the helicopter     | Space / C          |
+| Open map / jobs / controls             | M / J / H          |
+| Pause                                  | Esc                |
 
 Keyboard controls are the default on desktop: use W/S (or Up/Down arrows) for speed, A/D (or Left/Right arrows) to steer any vehicle symmetrically, and Space/C for helicopter altitude. Optional mouse steering is available by holding the primary mouse button and dragging left or right over the street view; releasing the button returns steering to neutral, and keyboard steering always takes priority. Press L or tap Lights on a touchscreen to switch your headlights on or off.
 
@@ -26,9 +26,12 @@ On touchscreens, drag the left joystick to walk, accelerate, reverse, or steer. 
 
 Open **UNBOUND.html** for offline play. Edit the game files in **src/**, then rebuild both the offline edition and the Pages entry point with Node.js:
 
-~~~sh
-node build.cjs
-node --test tests/world.test.cjs
-~~~
+```sh
+npm install
+npm run build
+npm test
+npm run format
+npm run format:check
+```
 
-GitHub Pages serves **docs/index.html** from **main**. The browser playthrough in **tests/browser.cjs** uses Playwright with Microsoft Edge. Set **UNBOUND_PLAYWRIGHT** to the installed Playwright module path if it is outside the normal Node module search path.
+You can also run `node build.cjs` and `node --test tests/world.test.cjs` directly. GitHub Pages serves **docs/index.html** from **main**. The browser playthrough in **tests/browser.cjs** uses Playwright with Microsoft Edge. Set **UNBOUND_PLAYWRIGHT** to the installed Playwright module path if it is outside the normal Node module search path.
