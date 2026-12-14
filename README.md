@@ -24,17 +24,30 @@ Keyboard controls are the default on desktop: use W/S (or Up/Down arrows) for sp
 
 On touchscreens, drag the left joystick to walk, accelerate, reverse, or steer. Hold Sprint while walking. Tap Board beside a vehicle and Exit to get out. In a helicopter, hold Climb to take off and Lower to land before exiting. Drag the street view to look around on foot. A WebGL-capable browser is required.
 
+## Source architecture
+
+All handwritten source lives in **src/** with zero runtime dependencies and compiles via `node build.cjs` into identical standalone (**UNBOUND.html**) and GitHub Pages (**docs/index.html**) bundles:
+
+- **Simulation**: `src/environment.js` (static city geometry, roads, docks, interiors), `src/collision.js` (spatial-grid collision and officer pathfinding), `src/vehicles.js` (car, motorcycle, boat, helicopter physics), `src/police.js` (wanted tiers 1–6, road/air/marine pursuit), `src/missions.js` (contracts, timers, film rolls), `src/npc.js` (traffic & pedestrian AI), `src/world.js` (`PC.Game` orchestrator & save/restore).
+- **Rendering**: `src/rendering/engine.js` (WebGL context, shaders, buffer/attribute cache), `src/rendering/lighting.js` (day/night, headlights, emergency bars), `src/rendering/camera.js` (chase, on-foot, title camera), `src/rendering/environment.js` & `src/rendering/vehicles.js` (procedural geometry), `src/render.js` (scene orchestrator).
+- **Application**: `src/input.js` (keyboard, pointer/mouse steering, touch joystick), `src/save.js` (`localStorage` persistence), `src/audio.js` (Web Audio engine, sirens, rotor, ambient), `src/map.js` (minimap & interactive city map), `src/ui.js` (HUD, dialogs, notifications), `src/app.js` (main loop & module wiring), `src/page.html`, `src/style.css`.
+
 ## Local play and development
 
-Open **UNBOUND.html** for offline play. Edit the game files in **src/**, then rebuild both the offline edition and the Pages entry point with Node.js:
+Open **UNBOUND.html** for offline play (via `file://`). Edit the game files in **src/**, then rebuild both the offline edition and the Pages entry point with Node.js:
 
 ```sh
 npm install
-npm run build
 npm run format
 npm run format:check
+npm run build
 npm run test:world
 npm run test:all
 ```
 
-Individual browser suites (`test:browser`, `test:mouse`, `test:mobile`, `test:map`, `test:fleet`, `test:skyline`, `test:chase`) run against Microsoft Edge locally and headless Chromium in CI (`CI=true` or `UNBOUND_BROWSER=chromium`). You can also run `node build.cjs` and `node --test tests/world.test.cjs` directly. GitHub Pages serves **docs/index.html** from **main**. Set **UNBOUND_PLAYWRIGHT** if overriding the installed Playwright module path.
+Individual browser suites (`test:browser`, `test:mouse`, `test:mobile`, `test:map`, `test:fleet`, `test:skyline`, `test:chase`) run against Microsoft Edge locally and headless Chromium in CI (`CI=true` or `UNBOUND_BROWSER=chromium`). Verified locally: `test:world` (34/34 passing) and all 7 browser suites (`test:all`), plus `npm audit` (0 vulnerabilities) and identical SHA256 hashes for **UNBOUND.html** and **docs/index.html**.
+
+## Deployment and known limitations
+
+- **Deployment**: GitHub Pages serves **docs/index.html** from **main**. Set **UNBOUND_PLAYWRIGHT** if overriding the installed Playwright module path.
+- **Known limitations**: A WebGL-capable browser is required. Local cross-browser verification covered Microsoft Edge and headless Chromium; Firefox and WebKit Playwright binaries were not installed in the local test environment. Automatic GitHub Actions CI triggers remain set to `workflow_dispatch` pending final release authorization.

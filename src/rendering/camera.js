@@ -1,0 +1,175 @@
+const PCRenderCamera = (() => {
+  // --- Chase, On-Foot & Title Camera ---
+
+  function createCamera({ canvas, buildings, angle }) {
+    const eye = [0, 0, 0],
+      target = [0, 0, 0],
+      _e = [0, 0, 0],
+      _t = [0, 0, 0],
+      _forward = [0, 0, 0],
+      _right = [0, 0, 0],
+      _up = [0, 0, 0],
+      _basis = [_right, _up, _forward],
+      _out = { eye, right: _right, up: _up, forward: _forward, lens: 0.5, aspect: 1 };
+    let init = false,
+      followH = 0,
+      aspect = 1,
+      lens = 0.5,
+      viewW = 1,
+      viewH = 1,
+      hasBasis = false;
+
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+    function normInto(out, x, y, z) {
+      const d = Math.hypot(x, y, z) || 1;
+      out[0] = x / d;
+      out[1] = y / d;
+      out[2] = z / d;
+    }
+
+    function project(x, y, z) {
+      if (!hasBasis) return null;
+      const dx = x - eye[0],
+        dy = y - eye[1],
+        dz = z - eye[2],
+        dep = dx * _forward[0] + dy * _forward[1] + dz * _forward[2];
+      return dep < 0.3
+        ? null
+        : {
+            x:
+              (0.5 +
+                ((dx * _right[0] + dy * _right[1] + dz * _right[2]) / (dep * lens * aspect)) *
+                  0.5) *
+              viewW,
+            y: (0.5 - ((dx * _up[0] + dy * _up[1] + dz * _up[2]) / (dep * lens)) * 0.5) * viewH,
+            dep,
+          };
+    }
+
+    function update(game, mode, dt, look, w = canvas.clientWidth, h = canvas.clientHeight) {
+      viewW = w;
+      viewH = h;
+      aspect = w / h;
+      const p = game.player,
+        v = game.vehicle,
+        intro = mode === 'title',
+        ch = intro ? 0 : v ? v.h : look;
+      if (!init) followH = ch;
+      followH += angle(followH, ch) * Math.min(1, dt * 5.2);
+      if (intro) {
+        const car = game.cars[0],
+          sx = car.x,
+          sz = car.z;
+        const k = Math.sin(performance.now() * 0.000085) * 0.65;
+        if (aspect < 0.85) {
+          _e[0] = sx - 4.3;
+          _e[1] = 2.3;
+          _e[2] = sz + 8.9;
+          _t[0] = sx;
+          _t[1] = 2.12;
+          _t[2] = sz - 5.4;
+        } else {
+          _e[0] = sx - 5.3 + k;
+          _e[1] = 2.12;
+          _e[2] = sz + 6.9;
+          _t[0] = sx + 0.6;
+          _t[1] = 2.16;
+          _t[2] = sz - 8.6;
+        }
+        lens = 0.49;
+      } else if (v?.heli) {
+        const yaw = followH,
+          s = Math.sin(yaw),
+          c = Math.cos(yaw);
+        _e[0] = p.x - s * 13;
+        _e[1] = v.alt + 6.5;
+        _e[2] = p.z + c * 13;
+        _t[0] = p.x + s * 3;
+        _t[1] = v.alt + 1.15;
+        _t[2] = p.z - c * 3;
+        lens = 0.58;
+      } else if (game.room) {
+        const q = game.inside;
+        _e[0] = q.x * 0.82;
+        _e[1] = 5.7;
+        _e[2] = q.z * 0.36 + 7.3;
+        _t[0] = q.x * 0.82;
+        _t[1] = 1.12;
+        _t[2] = q.z * 0.36 - 1.6;
+        lens = 0.61;
+      } else {
+        const yaw = followH,
+          back = v ? 11.8 : 5.9,
+          side = v ? 0 : 0.58,
+          cx = Math.cos(yaw),
+          sz = Math.sin(yaw);
+        _e[0] = p.x - sz * back + cx * side;
+        _e[1] = v ? 3.85 : 3.05;
+        _e[2] = p.z + cx * back + sz * side;
+        _t[0] = p.x + sz * 4 + cx * side;
+        _t[1] = v ? 1.9 : 1.38;
+        _t[2] = p.z - cx * 4 + sz * side;
+        lens = v ? 0.52 + Math.min(0.055, Math.abs(v.speed) * 0.002) : 0.51;
+        // Pull the chase camera forward when its ray would pass through a building.
+        for (let i = 1; i <= 14; i++) {
+          const f = i / 14,
+            x = p.x + (_e[0] - p.x) * f,
+            z = p.z + (_e[2] - p.z) * f;
+          if (
+            buildings.some(
+              b => Math.abs(x - b.x) < b.w / 2 + 0.3 && Math.abs(z - b.z) < b.d / 2 + 0.3
+            )
+          ) {
+            const q = Math.max(0.09, (i - 1) / 14);
+            _e[0] = p.x + (_e[0] - p.x) * q;
+            _e[2] = p.z + (_e[2] - p.z) * q;
+            break;
+          }
+        }
+      }
+      const smooth = init ? 1 - Math.exp(-dt * (intro ? 3 : 10)) : 1;
+      for (let i = 0; i < 3; i++) {
+        eye[i] += (_e[i] - eye[i]) * smooth;
+        target[i] += (_t[i] - target[i]) * smooth;
+      }
+      init = true;
+      normInto(_forward, target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]);
+      // cross(forward, [0, 1, 0]) = [-forward[2], 0, forward[0]]
+      normInto(_right, -_forward[2], 0, _forward[0]);
+      // cross(right, forward)
+      normInto(
+        _up,
+        _right[1] * _forward[2] - _right[2] * _forward[1],
+        _right[2] * _forward[0] - _right[0] * _forward[2],
+        _right[0] * _forward[1] - _right[1] * _forward[0]
+      );
+      hasBasis = true;
+      _out.lens = lens;
+      _out.aspect = aspect;
+      return _out;
+    }
+
+    function visible(x, z, r, max = 370) {
+      const dx = x - eye[0],
+        dz = z - eye[2],
+        dp = dx * _forward[0] + dz * _forward[2];
+      return (
+        dp > -r &&
+        dp < max &&
+        Math.abs(dx * _right[0] + dz * _right[2]) < Math.max(0, dp) * lens * aspect + r
+      );
+    }
+
+    return {
+      update,
+      project,
+      visible,
+      reset() {
+        init = false;
+      },
+    };
+  }
+
+  return { createCamera };
+})();

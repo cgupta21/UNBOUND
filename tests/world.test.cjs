@@ -720,3 +720,49 @@ test('all vehicle types steer symmetrically, prioritize keyboard over mouseSteer
     }
   }
 });
+
+test('malformed save data is safely rejected or sanitized', () => {
+  const g1 = new PC.Game({
+    v: 1,
+    money: -500,
+    clock: -3.5,
+    player: { x: NaN, z: Infinity, h: 0, car: 'find' },
+    cars: [{ x: 10, z: 10, h: 0 }, null, { x: NaN, z: 0, h: 0 }],
+    inside: { id: 'hotel', x: 999, z: -999 },
+    done: ['fare', 'bogus'],
+    found: [0, 99, -1, 1.5],
+  });
+  assert.equal(g1.money, 0);
+  assert.ok(g1.clock >= 0 && g1.clock < 24);
+  assert.equal(g1.player.car, 0);
+  assert.ok(Number.isFinite(g1.player.x) && Number.isFinite(g1.player.z));
+  assert.deepEqual(g1.done, ['fare']);
+  assert.deepEqual(g1.found, [0]);
+
+  const g2 = new PC.Game({
+    v: 1,
+    player: { x: 3.25, z: 48, h: 0, car: null },
+    inside: { id: 'lobby', x: 999, z: -999 },
+  });
+  assert.equal(g2.inside.id, 'lobby');
+  assert.ok(g2.inside.x <= 6.5 && g2.inside.z >= -2.1);
+
+  const g3 = new PC.Game('not-an-object');
+  assert.ok(Number.isFinite(g3.player.x));
+});
+
+test('spatial collision grid matches linear solid checks across cell boundaries', () => {
+  const { solids } = require('../src/environment.js');
+  for (let x = -40; x <= 415; x += 10) {
+    for (let z = -215; z <= 145; z += 10) {
+      const r = 0.52;
+      const expected =
+        x >= -41 + r &&
+        x <= 420 - r &&
+        z >= -216 + r &&
+        z <= 148 - r &&
+        !solids.some(b => Math.abs(x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r);
+      assert.equal(PC.allowed({ x, z }, r), expected, `mismatch at (${x}, ${z})`);
+    }
+  }
+});
