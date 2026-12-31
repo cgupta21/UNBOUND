@@ -12,6 +12,12 @@ const PCAudio = (() => {
       note = 0;
     const sirens = new Map();
     let rotor;
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) {
+      $('sound').disabled = true;
+      $('sound').title = $('soundText').textContent = 'Audio unavailable';
+      $('sound').setAttribute('aria-label', 'Audio unavailable');
+    }
 
     function setSoundLabel() {
       $('soundText').textContent = audioOn ? 'Audio on' : 'Audio off';
@@ -19,10 +25,11 @@ const PCAudio = (() => {
     }
 
     function toggle() {
+      if (!Context) return;
       const game = getGame();
       try {
         if (!audioCtx) {
-          audioCtx = new AudioContext();
+          audioCtx = new Context();
           master = audioCtx.createGain();
           master.gain.value = 0.18;
           master.connect(audioCtx.destination);
@@ -128,7 +135,8 @@ const PCAudio = (() => {
           old.depth.disconnect();
         };
       }
-      const moving = mode === 'play' && !dialog && v && Math.abs(v.speed) > 0.2;
+      const running = mode === 'play' && !dialog && !game.busted && v;
+      const moving = running && Math.abs(v.speed) > 0.2;
       const waveform = v?.boat ? 'sine' : v?.bike ? 'sawtooth' : 'triangle';
       if (engine.type !== waveform) engine.type = waveform;
       engine.frequency.setTargetAtTime(
@@ -136,7 +144,7 @@ const PCAudio = (() => {
         now,
         0.12
       );
-      engineGain.gain.setTargetAtTime(moving ? 0.23 : v && !dialog ? 0.1 : 0, now, 0.3);
+      engineGain.gain.setTargetAtTime(moving ? 0.23 : running ? 0.1 : 0, now, 0.3);
       if (now < nextNote) return;
       const seq = [57, 64, 69, 72, 55, 62, 67, 71, 53, 60, 65, 69, 52, 59, 64, 67],
         pitch = seq[note++ % 16];
@@ -160,6 +168,10 @@ const PCAudio = (() => {
     return {
       toggle,
       tick,
+      setHidden(hidden) {
+        // Hidden tabs can stop scheduling frames before the next audio tick.
+        if (master) master.gain.value = hidden ? 0 : 0.18;
+      },
       isInitialized: () => !!audioCtx,
     };
   }

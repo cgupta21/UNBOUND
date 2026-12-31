@@ -1,5 +1,6 @@
 const PCMissions = (() => {
   const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
+  const placement = typeof PCPlacement !== 'undefined' ? PCPlacement : require('./placement.js');
   const { stops, rooms, film, dist } = env;
 
   // --- Mission & Contract Definitions ---
@@ -91,10 +92,15 @@ const PCMissions = (() => {
 
   // --- Mission Lifecycle, Objectives & Progression ---
 
+  function waitAt(g, stop, preferred) {
+    g.sol.state = 'host';
+    g.sol.waitingAt = stop;
+    placement.placePerson(g, g.sol, stop, preferred);
+  }
   function startJob(g, id) {
     if (g.job || !contracts.some(c => c.id === id)) return false;
     g.job = { id, stage: 0, remaining: null };
-    if (id === 'fare') Object.assign(g.sol, { x: stops.hotel.x, z: stops.hotel.z, state: 'host' });
+    if (id === 'fare') waitAt(g, stops.hotel);
     g.dirty = true;
     g.notify('Job accepted', objective(g).label);
     return true;
@@ -110,7 +116,7 @@ const PCMissions = (() => {
   function endJob(g) {
     if (g.job?.id === 'fare') {
       const stop = g.job.stage === 2 ? stops.club : stops.hotel;
-      Object.assign(g.sol, { state: 'host', x: stop.x, z: stop.z });
+      waitAt(g, stop);
     }
     g.job = null;
     g.dirty = true;
@@ -119,8 +125,7 @@ const PCMissions = (() => {
   function advance(g) {
     const obj = objective(g);
     if (!obj) return false;
-    if (obj.room ? g.room?.id !== obj.room || !g.atHost() : g.inside) return false;
-    if (dist(g.player, obj) > (obj.mode === 'foot' ? 3.5 : 10.5)) return false;
+    if (obj.room ? g.room?.id !== obj.room || !g.atHost() : !g.atStreetObjective(obj)) return false;
     if ((obj.mode === 'foot') !== !g.vehicle) {
       g.notify(obj.mode === 'foot' ? 'Step out of the car' : 'Bring a car to this stop');
       return false;
@@ -198,6 +203,23 @@ const PCMissions = (() => {
 
   // --- Mission State Serialization & Restoration ---
 
+  // A cancelled first fare has neither a job nor a completion flag. Keep
+  // Sol's actual waiting position when it differs from the legacy default.
+  function saveHost(g) {
+    const { x, z, state } = g.sol;
+    const stop = g.done.includes('fare') ? stops.club : stops.hotel;
+    if (state !== 'host' || (x === stop.x && z === stop.z)) return;
+    // If an entire stop is full, coordinates alone cannot distinguish a
+    // cancelled replay from a completed fare. Keep the v1 position fields.
+    if (
+      g.sol.waitingAt === stops.hotel &&
+      stop === stops.club &&
+      !placement.nearStop(g.sol, stops.hotel)
+    )
+      return { x, z, stop: 'hotel' };
+    return { x, z };
+  }
+
   function restoreMissions(g, s, carIds) {
     g.done = Array.isArray(s.done)
       ? [...new Set(s.done.filter(id => contracts.some(c => c.id === id)))]
@@ -205,7 +227,6 @@ const PCMissions = (() => {
     g.found = Array.isArray(s.found)
       ? [...new Set(s.found.filter(i => Number.isInteger(i) && film[i]))]
       : [];
-    if (g.done.includes('fare')) Object.assign(g.sol, { x: stops.club.x, z: stops.club.z });
     const j = s.job,
       c = contracts.find(c => c.id === j?.id);
     if (
@@ -221,15 +242,34 @@ const PCMissions = (() => {
       };
       if (j.id === 'fare') {
         if (j.stage === 1) {
-          g.sol.state = 'riding';
           const carId = Number.isInteger(j.passengerCar) ? carIds[j.passengerCar] : undefined;
-          g.job.passengerCar = carId ?? g.player.car ?? 0;
-        } else Object.assign(g.sol, { x: stops.hotel.x, z: stops.hotel.z });
+          const ride = g.cars[carId];
+          if (ride && !ride.heli && !ride.boat) {
+            g.sol.state = 'riding';
+            g.job.passengerCar = carId;
+          } else {
+            g.job.stage = 0;
+          }
+        }
       }
+    }
+    // A legacy remote fallback still records a displaced host. Regenerate
+    // from the stop instead of treating Sol as fixed on top of a saved hull.
+    // With no lifecycle evidence keep the original fixed-host landing rule.
+    const host = s.fareHost;
+    const completed = g.done.includes('fare'),
+      active = g.job?.id === 'fare';
+    if (
+      g.sol.state === 'host' &&
+      (completed || active || (Number.isFinite(host?.x) && Number.isFinite(host.z)))
+    ) {
+      const replay = placement.nearStop(host, stops.hotel) || host?.stop === 'hotel';
+      waitAt(g, completed && !active && !replay ? stops.club : stops.hotel, host);
     }
   }
 
   return {
+    saveHost,
     contracts,
     startJob,
     objective,

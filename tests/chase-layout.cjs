@@ -3,6 +3,7 @@ const assert = require('node:assert/strict'),
   path = require('node:path'),
   { pathToFileURL } = require('node:url');
 const { Game } = require('../src/world.js');
+const hudIssues = require('./hud-issues.cjs');
 (async () => {
   const b = await chromium.launch({
     ...(process.env.CI || process.env.UNBOUND_BROWSER === 'chromium'
@@ -43,33 +44,13 @@ const { Game } = require('../src/world.js');
         [320, 568],
         [568, 320],
         [390, 844],
+        [667, 375],
         [844, 390],
+        [768, 1024],
       ]) {
         await p.setViewportSize({ width, height });
         await p.evaluate(() => window.showChaseFrame());
-        const issues = await p.evaluate(() => {
-          const problems = [],
-            rects = [];
-          for (const e of document.querySelectorAll(
-            '#status,#jobCard,#mapDock,#speedBox,#stick,#touch button'
-          )) {
-            const r = e.getBoundingClientRect();
-            if (!r.width) continue;
-            const name = e.id || e.textContent;
-            if (r.left < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight)
-              problems.push(name + ' clipped');
-            for (const [other, q] of rects)
-              if (r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top)
-                problems.push(name + ' overlaps ' + other);
-            rects.push([name, r]);
-            if (
-              e.matches('#stick,#touch button,#mapDock') &&
-              !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-            )
-              problems.push(name + ' obstructed');
-          }
-          return problems;
-        });
+        const issues = await p.evaluate(hudIssues);
         console.log(type, width, height, issues);
         assert.deepEqual(issues, []);
         await p.locator('#miniButton').tap();

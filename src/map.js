@@ -302,6 +302,7 @@ const PCMap = (() => {
       });
       resize.observe(map);
       redraw();
+      return () => resize.disconnect();
     }
 
     return {

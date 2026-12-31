@@ -1,4 +1,6 @@
 const PCRenderCamera = (() => {
+  const { intersection } =
+    typeof PCCollision !== 'undefined' ? PCCollision : require('../collision.js');
   // --- Chase, On-Foot & Title Camera ---
 
   function createCamera({ canvas, buildings, angle }) {
@@ -111,28 +113,33 @@ const PCRenderCamera = (() => {
         _t[1] = v ? 1.9 : 1.38;
         _t[2] = p.z - cx * 4 + sz * side;
         lens = v ? 0.52 + Math.min(0.055, Math.abs(v.speed) * 0.002) : 0.51;
-        // Pull the chase camera forward when its ray would pass through a building.
-        for (let i = 1; i <= 14; i++) {
-          const f = i / 14,
-            x = p.x + (_e[0] - p.x) * f,
-            z = p.z + (_e[2] - p.z) * f;
-          if (
-            buildings.some(
-              b => Math.abs(x - b.x) < b.w / 2 + 0.3 && Math.abs(z - b.z) < b.d / 2 + 0.3
-            )
-          ) {
-            const q = Math.max(0.09, (i - 1) / 14);
-            _e[0] = p.x + (_e[0] - p.x) * q;
-            _e[2] = p.z + (_e[2] - p.z) * q;
-            break;
-          }
-        }
       }
+      // Clip both endpoints of the smoothing step against the current sightline.
+      // Use the last intersection from the camera side, nearest to the player.
+      const exterior = !intro && !game.room;
+      function constrain(position, aim) {
+        const from = { x: position[0], z: position[2] };
+        const height = (v?.alt || 0) + 1.1;
+        let t = 0;
+        for (const b of buildings) {
+          const end = intersection(from, p, b, 0.22);
+          if (end > t && position[1] + end * (height - position[1]) < b.h + 0.25) t = end;
+        }
+        if (!t) return;
+        position[0] += t * (p.x - position[0]);
+        position[2] += t * (p.z - position[2]);
+        // Keep the subject in frame when the wall forces a steep top-down angle.
+        aim[0] += t * (p.x - aim[0]);
+        aim[1] += t * (height - aim[1]);
+        aim[2] += t * (p.z - aim[2]);
+      }
+      if (exterior) constrain(_e, _t);
       const smooth = init ? 1 - Math.exp(-dt * (intro ? 3 : 10)) : 1;
       for (let i = 0; i < 3; i++) {
         eye[i] += (_e[i] - eye[i]) * smooth;
         target[i] += (_t[i] - target[i]) * smooth;
       }
+      if (init && exterior) constrain(eye, target);
       init = true;
       normInto(_forward, target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]);
       // cross(forward, [0, 1, 0]) = [-forward[2], 0, forward[0]]
@@ -150,14 +157,32 @@ const PCRenderCamera = (() => {
       return _out;
     }
 
-    function visible(x, z, r, max = 370) {
+    // The corner farthest inside a view plane must also be outside for the
+    // whole chunk to be culled. Keep a margin for GPU float rounding.
+    function outside({ min, max }, axis, scale) {
+      let distance = 0;
+      for (let k = 0; k < 3; k++) {
+        const n = _forward[k] + axis[k] * scale;
+        distance += n * ((n > 0 ? max : min)[k] - eye[k]);
+      }
+      return distance < -0.05;
+    }
+
+    function visible(x, z, r, max = 370, bounds) {
       const dx = x - eye[0],
         dz = z - eye[2],
         dp = dx * _forward[0] + dz * _forward[2];
       return (
         dp > -r &&
         dp < max &&
-        Math.abs(dx * _right[0] + dz * _right[2]) < Math.max(0, dp) * lens * aspect + r
+        Math.abs(dx * _right[0] + dz * _right[2]) < Math.max(0, dp) * lens * aspect + r &&
+        (!bounds ||
+          !(
+            outside(bounds, _right, 1 / (lens * aspect)) ||
+            outside(bounds, _right, -1 / (lens * aspect)) ||
+            outside(bounds, _up, 1 / lens) ||
+            outside(bounds, _up, -1 / lens)
+          ))
       );
     }
 
@@ -173,3 +198,4 @@ const PCRenderCamera = (() => {
 
   return { createCamera };
 })();
+if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCamera;

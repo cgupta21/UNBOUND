@@ -182,6 +182,69 @@ async function testStaleTab(browser) {
   }
 }
 
+// Use a normal save beside the roaming cruiser. The real frame loop, keyboard,
+// HUD and save manager drive and observe the entire chase.
+async function livePoliceChase(browser) {
+  const page = await browser.newPage({ viewport: { width: 720, height: 450 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('unbound-save-1')));
+  const range = s =>
+    Math.hypot(s.player.x - s.pursuit.patrols[0].x, s.player.z - s.pursuit.patrols[0].z);
+  try {
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        'unbound-save-1',
+        JSON.stringify({
+          v: 1,
+          money: 200,
+          player: { x: 62.7, z: 22, h: 0, car: null },
+        })
+      )
+    );
+    await page.goto(url);
+    await page.locator('#begin').click();
+    await page.keyboard.press('f');
+    const theft = await saved();
+    assert.ok(theft.cars[theft.player.car].cruiser);
+    assert.equal(theft.alert, 1);
+    assert.ok(range(theft) < 95);
+    await page.keyboard.down('w');
+    await page.waitForFunction(() => Number(document.querySelector('#speed').textContent) >= 48);
+    await page.keyboard.up('w');
+    await page.waitForFunction(() => Number(document.querySelector('#speed').textContent) < 8);
+    await page.keyboard.press('f');
+    const exit = await saved();
+    assert.equal(exit.player.car, null);
+    assert.ok(exit.player.z > theft.player.z + 15);
+    assert.ok(range(exit) < range(theft) - 8);
+    assert.match(await page.locator('#alertState').innerText(), /WANTED/);
+    await page.keyboard.down('w');
+    await page.locator('#arrest').waitFor({ state: 'visible', timeout: 60000 });
+    await page.keyboard.up('w');
+    assert.ok(await page.locator('#alertState').isHidden());
+    assert.match(await page.locator('#arrestInfo').innerText(), /\$65/);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    assert.ok(await page.locator('#veil').isHidden());
+    await page.keyboard.press('Enter');
+    assert.ok(await page.locator('#arrest').isHidden());
+    const released = await saved();
+    assert.equal(released.money, 135);
+    assert.equal(released.alert, 0);
+    assert.equal(released.pursuit, null);
+    assert.equal(released.busted, null);
+    assert.equal(released.player.car, null);
+    assert.deepEqual(errors, []);
+    console.log(
+      'Live cruiser theft, drive, foot pursuit, arrest and release passed. Cruiser distances at theft and exit:',
+      range(theft),
+      range(exit)
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({
     ...(process.env.CI || process.env.UNBOUND_BROWSER === 'chromium'
@@ -191,6 +254,8 @@ async function main() {
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   try {
+    await livePoliceChase(browser);
+    await require('./gameplay-browser.cjs')(browser, url);
     await testBrowserRecovery(browser);
     await testStaleTab(browser);
     const context = await browser.newContext({
@@ -278,7 +343,16 @@ async function main() {
     await p.reload();
     await p.locator('#begin').click();
     await step(0.2);
-    assert.equal(await p.locator('#money').innerText(), '$180');
+    const resumed = await p.evaluate(() => {
+      const save = JSON.parse(localStorage.getItem('unbound-save-1'));
+      return [
+        document.body.classList.contains('live'),
+        save?.money,
+        save?.job?.id,
+        document.getElementById('money').innerText,
+      ];
+    });
+    assert.deepEqual(resumed, [true, 180, 'vinyl', '$180'], JSON.stringify({ resumed, errors }));
     assert.equal(await p.locator('#jobTitle').innerText(), 'Collect the records');
     assert.equal(await p.locator('#soundText').innerText(), 'Audio on');
     await p.locator('#sound').click();

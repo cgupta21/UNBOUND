@@ -2,6 +2,7 @@ const PCNpc = (() => {
   const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
   const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
 
+  const placement = typeof PCPlacement !== 'undefined' ? PCPlacement : require('./placement.js');
   const { xs, zs, clamp, dist, angle, corner, roadNode, neighbors, lane, signal, stops } = env;
   const displacedDriverRange = 180;
 
@@ -140,26 +141,13 @@ const PCNpc = (() => {
   // --- NPC Interactions & Traffic Takeover ---
 
   function redeployTraffic(g, c, carColors) {
-    const origins = xs
-      .flatMap((_, i) => zs.map((_, j) => roadNode(i, j)))
-      .sort((a, b) => dist(b, g.player) - dist(a, g.player));
-    for (const a of origins)
-      for (const b of neighbors(a)) {
-        const l = lane(a, b),
-          pos = { x: a.x + l.rx + l.dx * 24, z: a.z + l.rz + l.dz * 24 };
-        if ([...g.traffic, ...g.cars].some(o => o !== c && dist(o, pos) < 7)) continue;
-        Object.assign(c, pos, {
-          a,
-          b,
-          h: l.h,
-          speed: 0,
-          state: 'road',
-          yielding: false,
-          wait: 0,
-        });
-        if (!c.patrol) c.color = carColors[(carColors.indexOf(c.color) + 1) % carColors.length];
-        return;
-      }
+    const spot = placement.trafficSpot(g, c);
+    if (!spot) return false;
+    Object.assign(c, spot, { speed: 0, state: 'road', yielding: false, wait: 0 });
+    delete c.nav;
+    c.stationary = 0;
+    if (!c.patrol) c.color = carColors[(carColors.indexOf(c.color) + 1) % carColors.length];
+    return true;
   }
 
   function takeTraffic(g, driver, makeCar, carColors) {
@@ -170,16 +158,19 @@ const PCNpc = (() => {
       cruiser: !!driver.patrol,
       acquired: true,
     };
+    // Reserve a replacement before changing ownership or displacing anyone.
+    // The temporary owned hull keeps the old lane position excluded.
     g.cars.push(v);
     const spots = [1, -1, 1.6, -1.6].map(n => ({
       x: v.x + n * 2.6 * Math.cos(v.h),
       z: v.z + n * 2.6 * Math.sin(v.h),
     }));
-    const pos = spots.find(
-      p =>
-        collision.allowed(p, 0.4, env.solids) &&
-        !g.traffic.some(o => o !== driver && dist(o, p) < 2.2)
-    ) || { x: g.player.x, z: g.player.z };
+    const pos = spots.find(p => placement.freeFoot(g, p)) || placement.footSpot(g, v);
+    if (!pos || !redeployTraffic(g, driver, carColors)) {
+      g.cars.pop();
+      g.notify('No room to board');
+      return null;
+    }
     let nearest, sidewalk;
     for (let i = 0; i < xs.length - 1; i++)
       for (let j = 0; j < 5; j++)
@@ -203,9 +194,8 @@ const PCNpc = (() => {
       wait: 0,
       step: 0,
       protest: { until: g.time + 2, vehicle: v.id },
-      joining: collision.officerRoute(pos, sidewalk, { solids: env.solids, dist }),
+      joining: collision.findRoute(pos, sidewalk, env, 0.34, [...g.traffic, ...g.cars], 1.5),
     });
-    redeployTraffic(g, driver, carColors);
     if (witnessed) g.startPursuit(1, v);
     const shout = driver.bike ? 'Hey! Give me back my bike!' : 'Hey! That’s my car!';
     g.notify(
@@ -327,7 +317,7 @@ const PCNpc = (() => {
     }
     const dx = (n.target.x - n.x) / d,
       dz = (n.target.z - n.z) / d;
-    const approaching = g.vehicle;
+    const approaching = g.vehicle?.heli || g.vehicle?.boat ? null : g.vehicle;
     if (approaching && Math.abs(approaching.speed) > 3) {
       const hx = Math.sin(approaching.h) * Math.sign(approaching.speed),
         hz = -Math.cos(approaching.h) * Math.sign(approaching.speed);
@@ -349,10 +339,11 @@ const PCNpc = (() => {
     }
     if (n.state === 'cross') {
       const ahead = { x: n.x + dx * 2.2, z: n.z + dz * 2.2 };
-      const moving = c => !c.yielding && Math.abs(c.speed) > 0.5 && dist(c, ahead) < 3.3;
+      const moving = c =>
+        !(c.heli && c.alt >= 3) && !c.yielding && Math.abs(c.speed) > 0.5 && dist(c, ahead) < 3.3;
       if (g.traffic.some(moving) || nearbyCars(ahead, 3.3).some(moving)) return;
     }
-    const v = g.vehicle;
+    const v = approaching;
     if (v && dist(v, n) < 3 && Math.abs(v.speed) > 2) {
       const ex = (n.x - v.x) / Math.max(0.1, dist(n, v)),
         ez = (n.z - v.z) / Math.max(0.1, dist(n, v));
@@ -369,32 +360,65 @@ const PCNpc = (() => {
         Math.abs(p.x - ahead.x) < 0.58 &&
         Math.abs(p.z - ahead.z) < 0.58
     );
-    const parked = nearbyCars(ahead, 2.55).find(
-      c => Math.abs(c.speed) < 0.5 && dist(c, ahead) < 2.55
-    );
+    const parked =
+      nearbyCars(ahead, 2.55).find(
+        c => !(c.heli && c.alt >= 3) && Math.abs(c.speed) < 0.5 && dist(c, ahead) < 2.55
+      ) ||
+      (n.state === 'cross' && g.traffic.find(c => dist(c, ahead) < 3));
     let side = 0;
     if (avoid || parked) {
       const ob = parked || avoid;
       side = (ob.x - n.x) * dz - (ob.z - n.z) * dx >= 0 ? 1 : -1;
     }
-    n.x += step * (dx - dz * side * 0.85);
-    n.z += step * (dz + dx * side * 0.85);
+    const before = { x: n.x, z: n.z };
+    let mx = step * (dx - dz * side * 0.85),
+      mz = step * (dz + dx * side * 0.85);
+    if (parked && collision.hullGap({ x: n.x + mx, z: n.z + mz }, parked) < 0.4) {
+      mx = -dz * side * step;
+      mz = dx * side * step;
+      if (collision.hullGap({ x: n.x + mx, z: n.z + mz }, parked) < 0.32) {
+        const scale = step / Math.max(0.01, dist(parked, n));
+        mx = (n.x - parked.x) * scale;
+        mz = (n.z - parked.z) * scale;
+      }
+    }
+    const hit = collision.move(n, mx, mz, 0.32, env.solids);
+    if (hit && dist(before, n) < step * 0.25)
+      n.joining = collision.findRoute(n, n.target, env, 0.32, [...g.traffic, ...g.cars], 1.5);
     n.h = Math.atan2(dx, -dz);
-    n.step += step * 4;
+    n.step += dist(n, before) * 4;
   }
 
   function trafficTick(g, c, dt, nearbyCars = () => g.cars) {
     if (c.state === 'blocking') {
       c.blockTime -= dt;
       const turn = angle(c.h, c.blockHeading);
-      c.h += clamp(turn, -dt * 1.6, dt * 1.6);
+      const next = { x: c.x, z: c.z, h: c.h + clamp(turn, -dt * 1.6, dt * 1.6) };
+      const blocks = o => o !== c && dist(next, o) < 5.2 && collision.vehicleGap(next, o) < 0;
+      if (
+        collision.clearHull(next, env.solids) &&
+        !placement.hitsPerson(g, next) &&
+        !nearbyCars(next, 5.2).some(blocks) &&
+        !g.traffic.some(blocks) &&
+        (g.vehicle || collision.hullGap(g.player, next) >= 0.4) &&
+        (!g.officer || collision.hullGap(g.officer, next) >= 0.32)
+      )
+        c.h = next.h;
       c.speed = 0;
       if (c.blockTime <= 0 || !g.alert || (!g.alert.seen && g.alert.unseen > 4)) {
-        c.state = 'road';
-        c.h = lane(c.a, c.b).h;
+        c.state = g.alert ? 'pursuit' : 'road';
+        if (!g.alert) g.redeployTraffic(c);
       }
       return;
     }
+    // Active patrol movement runs once, after the current sighting in patrolTick.
+    if (c.patrol && g.alert) return;
+    // Braking alone cannot stop a car that is cut off inside its stopping
+    // distance. Reject a step that pushes the hull farther into another one.
+    const penetrates = (next, other) =>
+      other !== c &&
+      dist(next, other) < 5.2 &&
+      collision.vehicleGap(next, other) < Math.min(0, collision.vehicleGap(c, other));
     const l = lane(c.a, c.b),
       phase = signal(c.b.x, c.b.z, g.time),
       green = Math.abs(l.dx) > 0.5 ? phase >= 8.4 && phase < 15.4 : phase >= 0.4 && phase < 7.4;
@@ -404,22 +428,25 @@ const PCNpc = (() => {
       const candidate = {
         x: u * u * c.start.x + 2 * u * t * c.control.x + t * t * c.end.x,
         z: u * u * c.start.z + 2 * u * t * c.control.z + t * t * c.end.z,
+        bike: c.bike,
+        h: Math.atan2(
+          u * (c.control.x - c.start.x) + t * (c.end.x - c.control.x),
+          -u * (c.control.z - c.start.z) - t * (c.end.z - c.control.z)
+        ),
       };
       const blocksTurn = o =>
         o !== c &&
-        dist(o, candidate) < (o.style != null ? 4.6 : 2.35) &&
-        dist(o, candidate) < dist(o, c);
+        !(o.heli && o.alt >= 3) &&
+        ((dist(o, candidate) < (o.style != null ? 4.6 : 2.75) && dist(o, candidate) < dist(o, c)) ||
+          (o.style != null && penetrates(candidate, o)));
       c.yielding =
         g.traffic.some(blocksTurn) ||
-        nearbyCars(candidate, 4.6).some(blocksTurn) ||
+        nearbyCars(candidate, 5.2).some(blocksTurn) ||
         (!g.vehicle && blocksTurn(g.player)) ||
-        g.people.some(p => p.state === 'cross' && blocksTurn(p));
+        (g.officer && blocksTurn(g.officer)) ||
+        placement.hitsPerson(g, candidate);
       if (c.yielding) return;
       Object.assign(c, candidate);
-      c.h = Math.atan2(
-        u * (c.control.x - c.start.x) + t * (c.end.x - c.control.x),
-        -u * (c.control.z - c.start.z) - t * (c.end.z - c.control.z)
-      );
       c.t = t;
       if (t === 1) {
         c.a = c.b;
@@ -431,20 +458,28 @@ const PCNpc = (() => {
     c.h = l.h;
     const stop = { x: c.b.x + l.rx - l.dx * 13, z: c.b.z + l.rz - l.dz * 13 },
       left = (stop.x - c.x) * l.dx + (stop.z - c.z) * l.dz;
-    const responding = c.patrol && g.alert;
-    let speed = responding ? 14 + g.alert.level * 1.4 : c.cruise;
-    if (left < 12 && !green && !responding) speed = Math.min(speed, Math.max(0, left * 1.5));
+    let speed = c.cruise;
+    if (left < 12 && !green) speed = Math.min(speed, Math.max(0, left * 1.5));
+    const laneEnd = { x: c.x + l.dx * 11, z: c.z + l.dz * 11 };
+    const radius = c.bike ? 0.52 : 1.02;
+    const inLane = other => collision.pathHullGap(c, laneEnd, other) < radius + 0.06;
     function slowFor(other) {
-      if (other === c || (other.heli && other.alt > 3)) return;
+      if (other === c || (other.heli && other.alt >= 3)) return;
       const dx = other.x - c.x,
         dz = other.z - c.z,
         along = dx * l.dx + dz * l.dz;
-      if (along > 0 && along < 11 && Math.abs(dx * l.dz - dz * l.dx) < 2.1)
+      const across = Math.abs(dx * l.dz - dz * l.dx);
+      if (
+        along > 0 &&
+        along < 11 &&
+        (across < 2.1 || (other.style != null && across < 3.5 && inLane(other)))
+      )
         speed = Math.min(speed, Math.max(0, (along - 4.9) * 1.7));
     }
     g.traffic.forEach(slowFor);
     nearbyCars(c, 13.1).forEach(slowFor);
     if (!g.vehicle) slowFor(g.player);
+    if (g.officer) slowFor(g.officer);
     if (
       g.people.some(
         p =>
@@ -457,18 +492,50 @@ const PCNpc = (() => {
       speed = 0;
     c.speed += clamp(speed - c.speed, -14 * dt, 4 * dt);
     const travel = Math.min(Math.max(0, left), dt * c.speed);
-    c.x += l.dx * travel;
-    c.z += l.dz * travel;
+    if (travel > 0) {
+      const next = { x: c.x + l.dx * travel, z: c.z + l.dz * travel, h: c.h, bike: c.bike };
+      const blocked = o => penetrates(next, o);
+      const hitsFoot = (o, r) =>
+        dist(next, o) < 3 && collision.hullGap(o, next) < Math.min(r, collision.hullGap(o, c));
+      if (
+        nearbyCars(next, 5.2).some(blocked) ||
+        g.traffic.some(blocked) ||
+        (!g.vehicle && hitsFoot(g.player, 0.4)) ||
+        placement.hitsPerson(g, next)
+      ) {
+        c.speed = 0;
+        return;
+      }
+      c.x = next.x;
+      c.z = next.z;
+    }
+    c.wait = left < 0.13 ? c.wait + dt : 0;
     if (
       left < 0.13 &&
-      (green || responding) &&
+      green &&
       speed > 1 &&
       !g.traffic.some(o => o !== c && o.state === 'turn' && o.b.x === c.b.x && o.b.z === c.b.z)
     ) {
+      // Share a green phase fairly. Array order otherwise lets later arrivals
+      // take the only available turning slot on successive light cycles.
+      if (
+        g.traffic.some(
+          o =>
+            o !== c &&
+            o.state === 'road' &&
+            o.b.x === c.b.x &&
+            o.b.z === c.b.z &&
+            o.wait > c.wait &&
+            (o.a.x === o.b.x) === (c.a.x === c.b.x) &&
+            o.speed > 0
+        )
+      )
+        return;
       const routes = neighbors(c.b).filter(n => {
         const out = lane(c.b, n),
           exit = { x: c.b.x + out.rx + out.dx * 12, z: c.b.z + out.rz + out.dz * 12 };
         const parked = nearbyCars(exit, 46.1).some(v => {
+          if (v.heli && v.alt >= 3) return false;
           const dx = v.x - exit.x,
             dz = v.z - exit.z,
             ahead = dx * out.dx + dz * out.dz;
@@ -476,25 +543,20 @@ const PCNpc = (() => {
             Math.abs(v.speed) < 0.5 &&
             ahead >= 0 &&
             ahead <= 44 &&
-            Math.abs(dx * out.dz - dz * out.dx) < 2.1
+            (Math.abs(dx * out.dz - dz * out.dx) < 2.1 ||
+              collision.pathHullGap(exit, { x: exit.x + out.dx * 44, z: exit.z + out.dz * 44 }, v) <
+                radius + 0.06)
           );
         });
-        const blocksExit = o => o !== c && dist(o, exit) < 6;
+        const blocksExit = o => o !== c && !(o.heli && o.alt >= 3) && dist(o, exit) < 6;
         return !parked && !g.traffic.some(blocksExit) && !nearbyCars(exit, 6).some(blocksExit);
       });
-      const choices = responding ? routes : routes.filter(n => n.i !== c.a.i || n.j !== c.a.j);
+      const choices = routes.filter(n => n.i !== c.a.i || n.j !== c.a.j);
       if (!choices.length) {
         if (!routes.length) return;
         choices.push(routes[0]);
       }
-      const target = responding ? { ...g.alert.origin } : null;
-      if (responding && c.flank && dist(c, target) > 50) {
-        target.x += Math.cos(g.player.h) * 34 * c.flank;
-        target.z += Math.sin(g.player.h) * 34 * c.flank;
-      }
-      const next = responding
-          ? choices.sort((a, b) => dist(a, target) - dist(b, target))[0]
-          : choices[Math.floor(g.r() * choices.length)],
+      const next = choices[Math.floor(g.r() * choices.length)],
         out = lane(c.b, next);
       c.next = next;
       c.start = { x: c.x, z: c.z };
@@ -506,6 +568,7 @@ const PCNpc = (() => {
       c.t = 0;
       c.length = Math.max(12, dist(c.start, c.end) * 1.12);
       c.speed = 5;
+      c.wait = 0;
       c.state = 'turn';
     }
   }

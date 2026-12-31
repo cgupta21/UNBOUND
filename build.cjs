@@ -7,6 +7,7 @@ for (const [token, file] of Object.entries({
   STYLES: 'style.css',
   ENV: 'environment.js',
   COLLISION: 'collision.js',
+  PLACEMENT: 'placement.js',
   VEHICLES: 'vehicles.js',
   POLICE: 'police.js',
   MISSIONS: 'missions.js',

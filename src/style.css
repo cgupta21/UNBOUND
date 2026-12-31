@@ -881,8 +881,17 @@ h1.unbound {
     left: max(12px, env(safe-area-inset-left));
     right: max(12px, env(safe-area-inset-right));
   }
-  .topbuttons [data-cmd='car'] {
+}
+@media (any-pointer: coarse) and (max-width: 480px) {
+  body.live #soundText {
     display: none;
+  }
+  body.live .topbuttons button {
+    padding-inline: 7px;
+    white-space: nowrap;
+  }
+  body.live .topbuttons {
+    gap: 4px;
   }
 }
 
@@ -950,6 +959,9 @@ h1.unbound {
   }
 }
 @media (any-pointer: coarse) and (max-height: 480px) and (orientation: landscape) {
+  body.live header {
+    top: 8px;
+  }
   #status {
     left: max(12px, env(safe-area-inset-left));
     top: 49px;
@@ -990,4 +1002,112 @@ h1.unbound {
 
 .maptools {
   flex-wrap: wrap;
+}
+
+#messages {
+  display: contents;
+}
+#saveWarning {
+  position: absolute;
+  left: 26px;
+  top: 106px;
+  max-width: min(31vw, 320px);
+  padding: 7px 10px;
+  font-size: 13px;
+  background: #203033eb;
+  color: #ffcf89;
+  border-radius: 5px;
+}
+#saveWarning:empty {
+  display: none;
+}
+/* Reserve a single column for variable-height messages between the top HUD
+   and the map, speed readout and controls. */
+@media (any-pointer: coarse) {
+  #messages {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    position: absolute;
+    top: 211px;
+    bottom: calc(238px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(90vw, 440px);
+    pointer-events: none;
+  }
+  #messages > div {
+    position: static;
+    transform: none;
+    text-align: center;
+    width: fit-content;
+    max-width: 100%;
+  }
+  #messages #context {
+    margin-top: auto;
+  }
+}
+@media (any-pointer: coarse) and (orientation: landscape) {
+  #messages {
+    width: min(440px, calc(100vw - 300px));
+    bottom: calc(116px + env(safe-area-inset-bottom));
+  }
+}
+@media (any-pointer: coarse) and (max-height: 600px) {
+  #messages {
+    gap: 3px;
+  }
+  #messages > div {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  #notification span {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+}
+@media (any-pointer: coarse) and (max-height: 480px) and (orientation: landscape) {
+  #messages {
+    width: min(440px, calc(100vw - 294px));
+    top: 90px;
+  }
+}
+/* Fit the job and messages above the instruments on short portrait screens. */
+@media (any-pointer: coarse) and (orientation: portrait) and (max-height: 567px) {
+  #jobCard {
+    top: 114px;
+    padding: 4px 8px;
+    width: calc(100% - 24px);
+  }
+  #jobCard strong {
+    font-size: 13px;
+    margin: 0;
+  }
+  #jobCard #jobHint,
+  #jobType {
+    display: none;
+  }
+  #messages {
+    top: 148px;
+    bottom: calc(207px + env(safe-area-inset-bottom));
+    width: calc(100% - 24px);
+  }
+  #messages > div {
+    padding: 3px 6px;
+    line-height: 14px;
+  }
+  #messages #notification span {
+    margin-top: 0;
+  }
+  #mapDock {
+    width: 82px;
+  }
+  #roadName {
+    font-size: 8px;
+    padding: 3px;
+  }
+  #speedBox strong {
+    font-size: 35px;
+  }
 }

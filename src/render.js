@@ -97,7 +97,7 @@ function createRenderer(canvas) {
     draw(baseMesh);
     for (let i = 0; i < staticMeshes.length; i++) {
       const c = staticMeshes[i];
-      if (cam.visible(c.x, c.z, 69, 430)) draw(c.m);
+      if (cam.visible(c.x, c.z, 69, 430, c.bounds)) draw(c.m);
     }
 
     function drawVehicle(c) {

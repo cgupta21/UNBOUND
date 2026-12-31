@@ -11,6 +11,7 @@ const PCUI = (() => {
     setDialog,
     setSaved,
     setLook,
+    getLook,
     getWaypoint,
     setWaypoint,
     getInput,
@@ -23,9 +24,18 @@ const PCUI = (() => {
     const panel = $('panel'),
       body = $('panelBody');
     let opener = null;
+    let closeMap = null;
+
+    function releaseMap() {
+      if (!closeMap) return;
+      closeMap();
+      closeMap = null;
+      body.replaceChildren();
+    }
 
     function close() {
       if (!getDialog()) return;
+      releaseMap();
       setDialog('');
       $('veil').hidden = true;
       getInput().clear();
@@ -42,6 +52,7 @@ const PCUI = (() => {
         return;
       }
       if (!dialog) opener = document.activeElement;
+      releaseMap();
       getInput().clear();
       if (getMode() === 'play') saveManager.save();
       setDialog(which);
@@ -136,8 +147,12 @@ const PCUI = (() => {
           '<p class="panelnote">' +
           (saveManager.isStorageAvailable()
             ? 'Progress saved on this device.'
-            : 'Saving is unavailable in this browser.') +
-          '</p><div class="dialogactions"><button class="major" data-ui="resume">Resume game</button><button class="ghost" data-ui="help">Controls</button><button class="ghost" data-ui="map">City map</button><button class="ghost" data-ui="title">Title screen</button></div>';
+            : 'Saving is unavailable. ' + saveManager.warning()) +
+          '</p>' +
+          (saveManager.canArchive()
+            ? '<p>Keep a backup of the original browser data before replacing it with this game.</p><button class="ghost" data-ui="archive">Back up original and save this game</button>'
+            : '') +
+          '<div class="dialogactions"><button class="major" data-ui="resume">Resume game</button><button class="ghost" data-ui="help">Controls</button><button class="ghost" data-ui="map">City map</button><button class="ghost" data-ui="title">Title screen</button></div>';
       }
       if (which === 'jobs') {
         const active = game.job;
@@ -195,7 +210,7 @@ const PCUI = (() => {
       if (which === 'map') {
         body.innerHTML =
           '<canvas id="mapFull" width="800" height="760" aria-label="City map. Click or tap a location to place a waypoint."></canvas><div class="legend"><span><i>▲</i> You</span><span><b>◆</b> Objective</span><span><em>●</em> Waypoint</span><span>▰ Parked vehicle · Pink square: entrance</span></div><p class="panelnote">Drag to pan. Scroll or pinch to zoom. Tap to set a waypoint.</p><div class="maptools"><button class="ghost" id="zoomOut" aria-label="Zoom out">−</button><button class="ghost" id="fitMap">Fit city</button><button class="ghost" id="locatePlayer">Show me</button><button class="ghost" id="zoomIn" aria-label="Zoom in">+</button></div><div class="dialogactions"><button class="ghost" data-ui="clear">Clear waypoint</button><button class="major" data-ui="resume">Back to game</button></div>';
-        map.openCityMap($('mapFull'));
+        closeMap = map.openCityMap($('mapFull'));
         const btn = document.createElement('button');
         btn.className = 'ghost';
         btn.dataset.ui = 'garageRoute';
@@ -226,6 +241,13 @@ const PCUI = (() => {
         return;
       }
       switch (b.dataset.ui) {
+        case 'archive':
+          if (saveManager.archive()) close();
+          else {
+            body.querySelector('.panelnote').textContent = saveManager.warning();
+            b.disabled = !saveManager.canArchive();
+          }
+          break;
         case 'handoff':
           game.advance();
           saveManager.save();
@@ -260,7 +282,7 @@ const PCUI = (() => {
           setMode('title');
           document.body.classList.remove('live');
           $('begin').innerHTML = 'Continue game <span>▶</span>';
-          setSaved(game.save());
+          setSaved({ ...game.save(), look: getLook() });
           $('titlePlace').textContent = district(game.cars[0]);
           getRenderer().reset();
           break;
@@ -337,7 +359,9 @@ const PCUI = (() => {
         hud.arrest.hidden = arrestHidden;
         if (!arrestHidden) $('release').focus({ preventScroll: true });
       }
+      setText(hud.money, '$' + game.money);
       if (game.busted) {
+        hud.alertState.hidden = prevAlertHidden = true;
         setText(hud.arrestInfo, 'Police caught you. Fine: $' + game.busted.fine + '.');
         return;
       }
@@ -356,7 +380,6 @@ const PCUI = (() => {
         hud.time,
         String(hh).padStart(2, '0') + ':' + String(Math.floor((t - hh) * 60)).padStart(2, '0')
       );
-      setText(hud.money, '$' + game.money);
       const alertHidden = !game.alert;
       if (alertHidden !== prevAlertHidden) {
         prevAlertHidden = alertHidden;
@@ -404,15 +427,18 @@ const PCUI = (() => {
         use = isCoarse ? 'Use' : 'E',
         entry = isCoarse ? 'Board' : 'F';
       let prompt = '';
-      if (o && dd < (o.mode === 'foot' ? 4 : 11) && o.mode !== 'gate') {
+      const streetAction = game.prioritizeStreetObjective(o) && o.mode !== 'gate';
+      const nearby = !v && !game.room ? game.nearestCar() : null;
+      const launch = v?.boat && !v.policeBoat ? game.nearbyPatrolBoat() : null;
+      if (streetAction) {
         prompt =
           o.mode === 'foot' && v
             ? 'Step out to ' + o.action.toLowerCase()
             : o.mode === 'boat' && !v?.boat
               ? 'Bring a speedboat'
-              : o.mode === 'car' && !v
+              : o.mode === 'car' && (!v || v.boat || v.heli)
                 ? 'Bring a car to this stop'
-                : v && Math.abs(v.speed) > 1.7
+                : v && Math.abs(v.speed) > (v.boat ? 2 : 1.7)
                   ? 'Stop at the marker'
                   : '<kbd>' + use + '</kbd> ' + o.action;
       } else if (v && !v.boat && !v.heli && PC.dist(p, PC.garage) <= 10.5)
@@ -426,19 +452,14 @@ const PCUI = (() => {
           ? '<kbd>' + use + '</kbd> Collect film roll'
           : npc
             ? '<kbd>' + use + '</kbd> Talk to ' + npc.name
-            : game.nearestCar()
+            : nearby
               ? '<kbd>' +
                 entry +
                 '</kbd> ' +
-                (game.nearestCar().a
-                  ? 'Take NPC ' + (game.nearestCar().bike ? 'motorcycle' : 'car')
-                  : 'Board vehicle')
+                (nearby.a ? 'Take NPC ' + (nearby.bike ? 'motorcycle' : 'car') : 'Board vehicle')
               : '';
       }
-      setText(
-        hud.touchBoard,
-        v?.boat && !v.policeBoat && game.nearbyPatrolBoat() ? 'Take boat' : v ? 'Exit' : 'Board'
-      );
+      setText(hud.touchBoard, launch ? 'Take boat' : v ? 'Exit' : 'Board');
       const lightsHidden = !v || v.boat || v.heli;
       if (lightsHidden !== prevLightsHidden) {
         prevLightsHidden = lightsHidden;
@@ -470,11 +491,11 @@ const PCUI = (() => {
             ? 'Space · Climb &nbsp; C · Descend'
             : 'Space · Take off &nbsp; F · Exit';
       }
-      if ((!v || (v.boat && !v.policeBoat)) && game.nearbyPatrolBoat())
+      if (!streetAction && (launch || (nearby?.boat && nearby === game.nearbyPatrolBoat())))
         prompt = '<kbd>' + entry + '</kbd> Take police launch';
-      if (!v && game.nearestCar()?.heli) prompt = '<kbd>' + entry + '</kbd> Board helicopter';
+      if (!streetAction && nearby?.heli) prompt = '<kbd>' + entry + '</kbd> Board helicopter';
       const r = game.room || game.entrance();
-      if (r) {
+      if (r && !streetAction) {
         if (game.room) {
           setText(hud.district, r.label);
           setText(hud.roadName, r.label.toUpperCase());

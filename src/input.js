@@ -73,7 +73,7 @@ function createInput({
   }
 
   stick.onpointerdown = e => {
-    if (stickPointer !== null) return;
+    if (stickPointer !== null || !isPlaying() || getDialog() || isBusted()) return;
     e.preventDefault();
     stickPointer = e.pointerId;
     stick.setPointerCapture(e.pointerId);
@@ -90,6 +90,7 @@ function createInput({
   document.querySelectorAll('[data-hold]').forEach(button => {
     const key = button.dataset.hold;
     button.onpointerdown = e => {
+      if (!isPlaying() || getDialog() || isBusted()) return;
       e.preventDefault();
       button.setPointerCapture(e.pointerId);
       held.set(e.pointerId, key);
@@ -130,13 +131,22 @@ function createInput({
     if (id != null && world.hasPointerCapture(id)) world.releasePointerCapture(id);
   }
 
-  function clear() {
+  function clearPointers() {
     endDrag();
     centerStick();
     held.clear();
-    pressed.clear();
     for (const key of Object.keys(touchInput)) delete touchInput[key];
   }
+
+  function clear() {
+    clearPointers();
+    pressed.clear();
+  }
+
+  // Captured touches may survive rotation at the old controls' coordinates.
+  const orientation = matchMedia('(orientation: landscape)');
+  orientation.addEventListener('change', clearPointers);
+  document.addEventListener('fullscreenchange', clearPointers);
 
   world.onpointerdown = e => {
     if (drag || !isPlaying() || getDialog() || isBusted() || e.button !== 0) return;
@@ -198,7 +208,7 @@ function createInput({
     }
     if (!dialog && actions[e.code]) {
       e.preventDefault();
-      if (!pressed.has(e.code))
+      if (!e.repeat && !pressed.has(e.code))
         pressed.set(e.code, e.code === 'Space' && getVehicle()?.heli ? 'rise' : actions[e.code]);
     }
   });

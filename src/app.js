@@ -49,7 +49,16 @@
   const saveManager = PCSave.createSaveManager({
     getGame: () => game,
     getMode: () => mode,
-    initialSave: loaded.raw,
+    getLook: () => look,
+    loaded,
+    onWarning: text => {
+      $('saveWarning').textContent = text;
+      if (dialog === 'pause' && text) {
+        const note = $('panelBody').querySelector('.panelnote');
+        if (note) note.textContent = 'Saving is unavailable. ' + text;
+        if (!saveManager.canArchive()) $('panelBody').querySelector('[data-ui=archive]')?.remove();
+      }
+    },
   });
 
   const audio = PCAudio.createAudio({
@@ -60,6 +69,7 @@
     dist: PC.dist,
   });
   $('sound').onclick = audio.toggle;
+  document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
 
   const map = PCMap.createMap({
     $,
@@ -89,6 +99,7 @@
     setLook: v => {
       look = v;
     },
+    getLook: () => look,
     getWaypoint: () => waypoint,
     setWaypoint: v => {
       waypoint = v;
@@ -105,11 +116,12 @@
 
   // --- Start Controls ---
 
-  function start() {
+  function start(heading = game.player.h) {
+    game.validateStart();
     if (!audio.isInitialized()) audio.toggle();
     mode = 'play';
     document.body.classList.add('live');
-    look = game.player.h;
+    look = heading;
     renderer.reset();
     last = performance.now();
     game.notify(
@@ -123,20 +135,27 @@
   }
 
   $('skylineStart').onclick = () => {
-    const car = game.cars[0];
-    game.inside = null;
-    game.clock = 18.55;
-    Object.assign(car, { x: 139.25, z: 49, h: 0, speed: 0, steer: 0 });
-    Object.assign(game.player, { x: car.x, z: car.z, h: 0, car: car.id });
+    if (game.busted || (game.vehicle?.heli && game.vehicle.alt > 0.05)) {
+      start();
+      if (!game.busted) game.notify('Land before exiting', 'Hold C over clear ground.');
+      return;
+    }
+    const ready = game.startSunset();
     start();
-    game.notify('Sunset drive', 'Skyline Heights');
+    if (ready) game.notify('Sunset drive', 'Skyline Heights');
   };
 
-  $('begin').onclick = start;
+  $('begin').onclick = () =>
+    start(!game.vehicle && Number.isFinite(saved?.look) ? saved.look : game.player.h);
 
   $('walkStart').onclick = () => {
-    saveManager.resetOnFoot(saved);
+    const ready = saveManager.resetOnFoot(saved);
+    const failure = game.notice;
     start();
+    if (!ready) {
+      game.notice = failure;
+      return;
+    }
     game.notify(
       'On foot',
       matchMedia('(any-pointer:coarse)').matches
@@ -184,7 +203,8 @@
       }
     }
     if (cmd === 'act') {
-      if (game.room && game.atHost()) ui.show('talk');
+      if (game.prioritizeStreetObjective()) game.interact();
+      else if (game.room && game.atHost()) ui.show('talk');
       else if (game.room || game.entrance()) {
         if (game.doorway()) {
           renderer.reset();
@@ -212,14 +232,19 @@
       look += delta;
     },
     onBlurPause: () => {
-      if (mode === 'play' && !dialog) ui.show('pause');
+      if (mode === 'play' && !dialog && !game.busted) ui.show('pause');
     },
     onHiddenPause: () => {
       saveManager.save();
-      if (mode === 'play' && !dialog) ui.show('pause');
+      if (mode === 'play' && !dialog && !game.busted) ui.show('pause');
     },
   });
   window.addEventListener('pagehide', saveManager.save);
+  window.addEventListener('resize', () => {
+    // The frame loop skips drawing behind dialogs. Reproject without advancing play.
+    if (dialog && !graphicsLost && world.clientWidth && world.clientHeight)
+      renderer.render(game, mode, 0, look);
+  });
 
   // --- Main Simulation & Render Loop ---
 
@@ -235,7 +260,7 @@
         if (mode === 'play') {
           if (!game.vehicle) look += input.lookTurn() * fixed * 1.8;
           game.tick(fixed, state, look);
-        } else {
+        } else if (!game.alert) {
           game.streetTick(fixed);
           game.time += fixed;
         }

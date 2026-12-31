@@ -13,6 +13,13 @@ function takeoverFixture(Game) {
     const driver = game.traffic.find(vehicle => !vehicle.patrol);
     const x = 3.25 + 68 * Math.floor(i / 30);
     const z = -203 + (i % 30) * 11.2;
+    const occupied = o => o !== driver && Math.hypot(o.x - x, o.z - z) < 5;
+    if (
+      game.cars.some(occupied) ||
+      game.traffic.some(occupied) ||
+      game.people.some(n => Math.hypot(n.x - x, n.z - z) < 2.7)
+    )
+      continue;
     Object.assign(driver, { x, z, h: 0, speed: 0 });
     Object.assign(game.player, { x: x + 2.1, z, h: 0, car: null });
     if (game.nearestCar() !== driver) continue;
@@ -24,7 +31,8 @@ function takeoverFixture(Game) {
   game.alert = game.officer = game.air = null;
   game.marine.length = 0;
   game.dispatch(0);
-  game.player.car = null;
+  assert.ok(game.toggleCar());
+  assert.deepEqual(require('./invariants.cjs')(game, require('../src/collision.js'), true), []);
   return game;
 }
 

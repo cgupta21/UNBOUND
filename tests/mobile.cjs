@@ -65,8 +65,14 @@ async function main() {
       } else {
         await p.evaluate(kind => {
           const s = JSON.parse(localStorage.getItem('unbound-save-1'));
+          // Start beside the intended hull. A spawn inside the car is recovered
+          // into the gap between the car and the motorcycle.
           const pos =
-            kind === 'heli' ? [-24, 49] : kind === 'bike' ? [7.7, 48] : [s.cars[0].x, s.cars[0].z];
+            kind === 'heli'
+              ? [-26.1, 49]
+              : kind === 'bike'
+                ? [7.7, 48]
+                : [s.cars[0].x - 2.1, s.cars[0].z];
           Object.assign(s.player, { x: pos[0], z: pos[1], car: null });
           localStorage.setItem('unbound-save-1', JSON.stringify(s));
         }, scenario);
@@ -87,7 +93,7 @@ async function main() {
         assert.equal(await lights.getAttribute('aria-pressed'), 'true');
       } else assert.ok(await lights.isHidden());
       const boarded = await state();
-      assert.notEqual(boarded.player.car, null, scenario);
+      assert.equal(boarded.player.car, { car: 0, bike: 5, boat: 7, heli: 9 }[scenario], scenario);
       await hold(scenario === 'heli' ? ['[data-hold=rise]', '#stick'] : ['#stick'], 1);
       const moving = await state();
       assert.ok(
@@ -98,7 +104,11 @@ async function main() {
         assert.ok(parseInt(await p.locator('#gear').innerText()) > 0);
         await hold(['[data-hold=descend]'], 3);
         assert.equal(await p.locator('#gear').innerText(), '0 m');
-      } else await hold(['[data-hold=brake]'], 2);
+      } else {
+        // Keep the joystick pushed forward while braking with a second finger.
+        await hold(['#stick', '[data-hold=brake]'], 2);
+        assert.equal(await p.locator('#speed').innerText(), '000');
+      }
       await board.tap();
       await p.evaluate(() => step(0.2));
       assert.equal((await state()).player.car, null);

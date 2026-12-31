@@ -889,8 +889,17 @@ h1.unbound {
     left: max(12px, env(safe-area-inset-left));
     right: max(12px, env(safe-area-inset-right));
   }
-  .topbuttons [data-cmd='car'] {
+}
+@media (any-pointer: coarse) and (max-width: 480px) {
+  body.live #soundText {
     display: none;
+  }
+  body.live .topbuttons button {
+    padding-inline: 7px;
+    white-space: nowrap;
+  }
+  body.live .topbuttons {
+    gap: 4px;
   }
 }
 
@@ -958,6 +967,9 @@ h1.unbound {
   }
 }
 @media (any-pointer: coarse) and (max-height: 480px) and (orientation: landscape) {
+  body.live header {
+    top: 8px;
+  }
   #status {
     left: max(12px, env(safe-area-inset-left));
     top: 49px;
@@ -998,6 +1010,114 @@ h1.unbound {
 
 .maptools {
   flex-wrap: wrap;
+}
+
+#messages {
+  display: contents;
+}
+#saveWarning {
+  position: absolute;
+  left: 26px;
+  top: 106px;
+  max-width: min(31vw, 320px);
+  padding: 7px 10px;
+  font-size: 13px;
+  background: #203033eb;
+  color: #ffcf89;
+  border-radius: 5px;
+}
+#saveWarning:empty {
+  display: none;
+}
+/* Reserve a single column for variable-height messages between the top HUD
+   and the map, speed readout and controls. */
+@media (any-pointer: coarse) {
+  #messages {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    position: absolute;
+    top: 211px;
+    bottom: calc(238px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(90vw, 440px);
+    pointer-events: none;
+  }
+  #messages > div {
+    position: static;
+    transform: none;
+    text-align: center;
+    width: fit-content;
+    max-width: 100%;
+  }
+  #messages #context {
+    margin-top: auto;
+  }
+}
+@media (any-pointer: coarse) and (orientation: landscape) {
+  #messages {
+    width: min(440px, calc(100vw - 300px));
+    bottom: calc(116px + env(safe-area-inset-bottom));
+  }
+}
+@media (any-pointer: coarse) and (max-height: 600px) {
+  #messages {
+    gap: 3px;
+  }
+  #messages > div {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  #notification span {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+}
+@media (any-pointer: coarse) and (max-height: 480px) and (orientation: landscape) {
+  #messages {
+    width: min(440px, calc(100vw - 294px));
+    top: 90px;
+  }
+}
+/* Fit the job and messages above the instruments on short portrait screens. */
+@media (any-pointer: coarse) and (orientation: portrait) and (max-height: 567px) {
+  #jobCard {
+    top: 114px;
+    padding: 4px 8px;
+    width: calc(100% - 24px);
+  }
+  #jobCard strong {
+    font-size: 13px;
+    margin: 0;
+  }
+  #jobCard #jobHint,
+  #jobType {
+    display: none;
+  }
+  #messages {
+    top: 148px;
+    bottom: calc(207px + env(safe-area-inset-bottom));
+    width: calc(100% - 24px);
+  }
+  #messages > div {
+    padding: 3px 6px;
+    line-height: 14px;
+  }
+  #messages #notification span {
+    margin-top: 0;
+  }
+  #mapDock {
+    width: 82px;
+  }
+  #roadName {
+    font-size: 8px;
+    padding: 3px;
+  }
+  #speedBox strong {
+    font-size: 35px;
+  }
 }
 
     </style>
@@ -1064,8 +1184,11 @@ h1.unbound {
         <strong id="speed">000</strong>
         <div><small id="unit">KM/H</small><span id="gear">P</span></div>
       </div>
-      <div id="context"></div>
-      <div id="notification" role="status"></div>
+      <div id="messages">
+        <div id="saveWarning" role="alert"></div>
+        <div id="notification" role="status"></div>
+        <div id="context"></div>
+      </div>
       <div class="shortcut">
         <span><kbd>M</kbd> Map</span><span><kbd>J</kbd> Jobs</span
         ><span><kbd>H</kbd> Controls</span>
@@ -1448,7 +1571,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCEnv;
   }
 
   function allowedXY(x, z, r, solids) {
-    if (x < -41 + r || x > 420 - r || z < -216 + r || z > 148 - r) return false;
+    if (
+      !Number.isFinite(x + z + r) ||
+      r < 0 ||
+      x < -41 + r ||
+      x > 420 - r ||
+      z < -216 + r ||
+      z > 148 - r
+    )
+      return false;
     const grid = getGrid(solids);
     const c0 = Math.max(0, Math.min(GRID_COLS - 1, Math.floor((x - r - GRID_MIN_X) / GRID_CELL)));
     const c1 = Math.max(0, Math.min(GRID_COLS - 1, Math.floor((x + r - GRID_MIN_X) / GRID_CELL)));
@@ -1482,46 +1613,443 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCEnv;
     return hit;
   }
 
-  // --- Officer Foot Pathfinding ---
+  // Clip a segment to a solid expanded by the moving unit's clearance.
+  // Returning the far edge also lets a helicopter see over low roofs.
+  function intersection(a, b, box, r = 0) {
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      x = box.x - a.x,
+      z = box.z - a.z,
+      w = box.w / 2 + r,
+      d = box.d / 2 + r;
+    if (
+      Math.max(0, dx) < x - w ||
+      Math.min(0, dx) > x + w ||
+      Math.max(0, dz) < z - d ||
+      Math.min(0, dz) > z + d
+    )
+      return -1;
+    let enter = 0,
+      exit = 1;
+    if (dx) {
+      const side = Math.sign(dx) * w;
+      enter = Math.max(enter, (x - side) / dx);
+      exit = Math.min(exit, (x + side) / dx);
+    }
+    if (dz) {
+      const side = Math.sign(dz) * d;
+      enter = Math.max(enter, (z - side) / dz);
+      exit = Math.min(exit, (z + side) / dz);
+    }
+    return enter <= exit ? exit : -1;
+  }
 
-  function officerRoute(start, target, env) {
-    const { solids, dist } = env;
-    const snap = v => Math.round(v / 2) * 2;
-    const origin = { x: snap(start.x), z: snap(start.z), cost: 0, prev: null };
-    const pending = [origin],
-      seen = new Set();
-    for (let i = 0; pending.length && i < 1700; i++) {
-      const n = pending.pop(),
-        key = n.x + ',' + n.z;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (dist(n, target) < 3) {
-        const path = [];
-        for (let last = n; last.prev; last = last.prev) path.unshift(last);
-        return path;
-      }
-      for (const [dx, dz] of [
-        [2, 0],
-        [-2, 0],
-        [0, 2],
-        [0, -2],
-      ]) {
-        const q = { x: n.x + dx, z: n.z + dz, cost: n.cost + 2, prev: n };
-        if (
-          !seen.has(q.x + ',' + q.z) &&
-          allowed(q, 0.34, solids) &&
-          allowed({ x: n.x + dx / 2, z: n.z + dz / 2 }, 0.34, solids)
-        ) {
-          q.score = q.cost + Math.abs(q.x - target.x) + Math.abs(q.z - target.z);
-          pending.push(q);
+  function clearPath(a, b, r, solids) {
+    if (!Number.isFinite(a.x + a.z) || !allowed(b, r, solids)) return false;
+    const grid = getGrid(solids),
+      left = Math.floor((Math.min(a.x, b.x) - r - GRID_MIN_X) / GRID_CELL),
+      right = Math.floor((Math.max(a.x, b.x) + r - GRID_MIN_X) / GRID_CELL),
+      top = Math.floor((Math.min(a.z, b.z) - r - GRID_MIN_Z) / GRID_CELL),
+      bottom = Math.floor((Math.max(a.z, b.z) + r - GRID_MIN_Z) / GRID_CELL);
+    for (let row = top; row <= bottom; row++)
+      for (let col = left; col <= right; col++)
+        for (const box of grid[row * GRID_COLS + col] || [])
+          if (intersection(a, b, box, r) >= 0) return false;
+    return true;
+  }
+
+  // A newly arrived vehicle can already be touching the responder. Always
+  // allow motion away from it, but never advance deeper into contact.
+  function crossesCircle(a, b, center, radius) {
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      x = center.x - a.x,
+      z = center.z - a.z;
+    const along = x * dx + z * dz;
+    if (along <= 0) return false;
+    const t = Math.min(1, along / (dx * dx + dz * dz));
+    return (x - dx * t) ** 2 + (z - dz * t) ** 2 < radius * radius;
+  }
+
+  // Shared swept foot clearance. Short broad-phase rejects keep route
+  // searches local even with a large persistent fleet.
+  function blocksWalk(a, b, v, r) {
+    if (v.heli && v.alt >= 3) return false;
+    const reach = (v.boat ? 2.82 : v.bike ? 1.24 : 2.32) + r;
+    if (
+      v.x < Math.min(a.x, b.x) - reach ||
+      v.x > Math.max(a.x, b.x) + reach ||
+      v.z < Math.min(a.z, b.z) - reach ||
+      v.z > Math.max(a.z, b.z) + reach
+    )
+      return false;
+    return (
+      pathHullGap(a, b, v) < r - 1e-7 &&
+      (hullGap(a, v) >= r - 1e-7 || hullGap(b, v) < hullGap(a, v))
+    );
+  }
+
+  function findRoute(
+    start,
+    target,
+    { solids, dist },
+    radius,
+    blockers,
+    reach,
+    attempt = 0,
+    memory
+  ) {
+    const saved = memory?.frontier;
+    if (memory) memory.frontier = null;
+    const step = radius > 1 ? 3 : 1.5;
+    // Index the whole snapshot. A search can turn around a row well beyond
+    // either endpoint. Only the swept segment bounds select candidate cells.
+    const index = createVehicleIndex();
+    index.prepare(blockers);
+    const margin = radius + blockers.reduce((r, o) => Math.max(r, o.radius ?? 0), 2.82);
+    const clear = (a, b) => clearPath(a, b, radius, solids) && !index.blocked(a, b, margin, radius);
+    if (clear(start, target)) return [target];
+    // A reachable goal may sit at the end of an aisle narrower than a grid
+    // cell. Search outwards from it, using the local row axis. Double angles
+    // so opposite parking directions contribute to the same axis.
+    if (radius < 1 && blockers.length && allowed(target, radius, solids)) {
+      let nearest,
+        gap = 6,
+        x = 0,
+        z = 0;
+      for (const o of blockers) {
+        const d = dist(o, target);
+        if (o.radius != null || d >= 6) continue;
+        if (d < gap) {
+          nearest = o;
+          gap = d;
+        }
+        if (d < 3.5) {
+          x += Math.cos(2 * o.h);
+          z += Math.sin(2 * o.h);
         }
       }
-      pending.sort((a, b) => b.score - a.score);
+      if (nearest) {
+        const axis = x || z ? Math.atan2(z, x) / 2 : nearest.h;
+        // Try each resolution on each distinct axis. Opposite parking
+        // directions and quarter turns describe the same square lattice.
+        const axes = [axis];
+        for (const h of [0, nearest.h])
+          if (axes.every(a => Math.abs(Math.sin(2 * (a - h))) > 1e-5)) axes.push(h);
+        const spacing = [0.96, 0.64, 0.32, 0.24][Math.floor(attempt / axes.length) % 4];
+        const heading = axes[attempt % axes.length];
+        // Retain at most one frontier, for at most three slices. Its
+        // edges are provisional until checked against the current hulls.
+        const state =
+          memory &&
+          (saved &&
+          saved.x === target.x &&
+          saved.z === target.z &&
+          saved.heading === heading &&
+          saved.step === spacing
+            ? saved
+            : { x: target.x, z: target.z, heading, step: spacing, slices: 0 });
+        const path = searchRoute(
+          target,
+          start,
+          spacing,
+          dist,
+          // Expand outwards from a clear target. Testing a newly proposed
+          // point as the start would allow "moving out" of an embedded hull.
+          clear,
+          n => clear(start, n),
+          heading,
+          360,
+          state
+        );
+        if (state?.pending?.length && ++state.slices < 3) memory.frontier = state;
+        if (path.length && clear(start, path.at(-1))) {
+          const route = [...path.reverse(), target];
+          if (route.every((p, i) => clear(i ? route[i - 1] : start, p))) {
+            if (memory) memory.frontier = null;
+            return route;
+          }
+          if (memory) memory.frontier = null;
+        }
+      }
     }
-    return [];
+    const forward = searchRoute(
+      start,
+      target,
+      step,
+      dist,
+      clear,
+      n => n.gap <= reach && clearPath(n, target, 0, solids),
+      radius < 1 ? ((attempt % 4) * Math.PI) / 8 : 0,
+      blockers.length ? 360 : 900
+    );
+    // Give the fast searches and any resumable slice priority. Only a
+    // pursuing officer on a retry opts into the local visibility graph.
+    if (
+      memory?.boundaryPass != null &&
+      attempt > 0 &&
+      !memory.frontier &&
+      (!forward.length ||
+        dist(forward.at(-1), target) > reach ||
+        !clearPath(forward.at(-1), target, 0, solids)) &&
+      allowed(target, radius, solids)
+    ) {
+      const route = boundaryRoute(start, target, radius, blockers, clear, memory.boundaryPass++);
+      if (route) return route;
+    }
+    return forward;
+  }
+
+  // Follow the sides and rounded ends of oriented hulls. Vertices are
+  // intersections of successive support lines of the expanded capsule:
+  // even the chord between neighbors stays outside the required radius.
+  // These points only propose turns. The full live snapshot decides edges.
+  function boundaryRoute(start, target, radius, blockers, clear, pass = 0) {
+    const hullLimit = 32;
+    const local = [];
+    for (const v of blockers) {
+      if (v.radius != null || (v.heli && v.alt >= 3)) continue;
+      const d = (v.x - target.x) ** 2 + (v.z - target.z) ** 2;
+      if (d > 64 ** 2 || (local.length === hullLimit && d >= local.at(-1).d)) continue;
+      let i = local.length;
+      while (i && local[i - 1].d > d) i--;
+      local.splice(i, 0, { v, d });
+      if (local.length > hullLimit) local.pop();
+    }
+    // Vary both the tangent points and the lateral clearance on retries.
+    // The second set reaches closer to a wall when the first cannot fit.
+    const segments = pass % 2 ? 8 : 6;
+    const padding = pass % 2 ? 0.003 : 0.035;
+    const points = [];
+    for (const { v } of local) {
+      const reach = v.bike ? 0.72 : 1.3;
+      const r = (v.boat ? 1.12 : v.bike ? 0.52 : 1.02) + radius + padding;
+      const scale = r / Math.cos(Math.PI / (2 * segments));
+      const dx = Math.sin(v.h),
+        dz = -Math.cos(v.h);
+      for (const sign of [-1, 1]) {
+        const end = sign * (v.boat ? (sign > 0 ? 1.7 : 1.1) : reach);
+        for (let i = 0; i < segments; i++) {
+          const a = ((i + 0.5) / segments - 0.5) * Math.PI;
+          const along = end + sign * scale * Math.cos(a);
+          const across = scale * Math.sin(a);
+          const x = v.x + along * dx - across * dz;
+          const z = v.z + along * dz + across * dx;
+          points.push({ x, z, gap: Math.hypot(x - start.x, z - start.z), cost: Infinity });
+        }
+      }
+    }
+    // Prefer the opposite side on equal-cost detours on the next pass.
+    if (pass % 2) points.reverse();
+    // Expand out of the aisle. A point can only enter the open set by
+    // sweeping from a reachable parent. No graph or edge survives a tick.
+    let node = { x: target.x, z: target.z, cost: 0 };
+    let budget = 2048;
+    for (let count = 0; node && count < 160; count++) {
+      node.closed = true;
+      if (node.prev) {
+        if (--budget < 0) return;
+        if (clear(start, node)) {
+          // Departure from contact is directional. Recheck the reverse
+          // edges in walking order before publishing a complete route.
+          const route = [];
+          for (let p = node; p.prev; p = p.prev) {
+            if (--budget < 0 || !clear(p, p.prev)) return;
+            route.push({ x: p.x, z: p.z });
+          }
+          route.push(target);
+          return route;
+        }
+      }
+      let next;
+      for (const p of points) {
+        if (p.closed) continue;
+        const d2 = (node.x - p.x) ** 2 + (node.z - p.z) ** 2;
+        // A local edge can span a full capsule flank plus both tangent
+        // offsets. The final sight line to the officer is unrestricted.
+        const improvement = p.cost - node.cost;
+        if (d2 <= 4 ** 2 && improvement > 0 && d2 < improvement ** 2) {
+          if (--budget < 0) return;
+          if (clear(node, p)) {
+            p.prev = node;
+            p.cost = node.cost + Math.sqrt(d2);
+            p.score = p.cost + p.gap;
+          }
+        }
+        if (p.prev && (!next || p.score < next.score)) next = p;
+      }
+      node = next;
+    }
+  }
+
+  function searchRoute(start, target, step, dist, clear, reached, heading = 0, limit = 900, state) {
+    const dx = step * Math.cos(heading),
+      dz = step * Math.sin(heading);
+    if (clear(start, target)) return [target];
+    const origin = { x: start.x, z: start.z, i: 0, j: 0, cost: 0, gap: dist(start, target) };
+    let best = origin;
+    const pending = state?.pending ?? [origin],
+      visited = state?.visited ?? new Set([0]);
+    if (state) Object.assign(state, { pending, visited });
+    // A retained branch can become obstructed between slices. Recheck each
+    // inherited edge once against the new index. Invalidate its descendants
+    // lazily and expand the last clear parent again within this slice's budget.
+    const slice = state?.slices || 0;
+    const chain = [];
+    for (let count = 0; pending.length && count < limit; count++) {
+      let n = pending.pop();
+      if (slice) {
+        while (n.prev && n.checked !== slice && !n.rejected) {
+          chain.push(n);
+          n = n.prev;
+        }
+        let blocked = n.rejected;
+        while (chain.length) {
+          const child = chain.pop();
+          if (blocked || !clear(n, child)) {
+            child.rejected = true;
+            visited.delete(child.i * 4096 + child.j);
+            blocked = true;
+          } else {
+            child.checked = slice;
+            n = child;
+          }
+        }
+        if (n.rejected || n.expanded === slice) continue;
+        n.expanded = slice;
+      }
+      if (n.gap < best.gap) best = n;
+      if (reached(n)) {
+        best = n;
+        if (state) state.pending = null;
+        break;
+      }
+      for (let i = n.i - 1; i <= n.i + 1; i++)
+        for (let j = n.j - 1; j <= n.j + 1; j++) {
+          const key = i * 4096 + j;
+          if (visited.has(key)) continue;
+          const q = { x: start.x + i * dx - j * dz, z: start.z + i * dz + j * dx, i, j };
+          if (!clear(n, q)) continue;
+          visited.add(key);
+          if (slice) q.checked = slice;
+          q.prev = n;
+          q.gap = dist(q, target);
+          q.cost = n.cost + dist(n, q);
+          const score = (q.score = q.cost + q.gap * 1.2);
+          let lo = 0,
+            hi = pending.length;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (pending[mid].score > score) lo = mid + 1;
+            else hi = mid;
+          }
+          pending.splice(lo, 0, q);
+        }
+    }
+    const path = [];
+    for (let n = best; n.prev;) {
+      path.unshift({ x: n.x, z: n.z });
+      let prev = n.prev;
+      while (prev.prev && clear(prev.prev, n)) prev = prev.prev;
+      n = prev;
+    }
+    return path;
   }
 
   // --- Vehicle Contact & Pedestrian Collision ---
+
+  // Match the oriented hull used by resolveVehicleContact. A center-only
+  // radius lets pedestrians walk into bumpers and blocks clear bike sides.
+  function hullGap(p, v) {
+    if (v.heli && v.alt >= 3) return Infinity;
+    const x = p.x - v.x,
+      z = p.z - v.z,
+      dx = Math.sin(v.h),
+      dz = -Math.cos(v.h);
+    const reach = v.bike ? 0.72 : 1.3;
+    const along = Math.max(v.boat ? -1.1 : -reach, Math.min(v.boat ? 1.7 : reach, x * dx + z * dz));
+    const gap = Math.hypot(x - along * dx, z - along * dz) - (v.boat ? 1.12 : v.bike ? 0.52 : 1.02);
+    // Grounded aircraft also require the circular landing footprint.
+    return v.heli ? Math.min(gap, Math.hypot(x, z) - 1.5) : gap;
+  }
+
+  // Distance from a swept point to a capsule. A minimum occurs at an endpoint
+  // of either segment, unless the two center lines cross.
+  function pathHullGap(a, b, v) {
+    if (v.heli && v.alt >= 3) return Infinity;
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      length2 = dx * dx + dz * dz;
+    let gap = Math.min(hullGap(a, v), hullGap(b, v));
+    if (!length2) return gap;
+    const sx = Math.sin(v.h),
+      sz = -Math.cos(v.h);
+    const sideA = (a.x - v.x) * sz - (a.z - v.z) * sx;
+    const sideB = (b.x - v.x) * sz - (b.z - v.z) * sx;
+    if (sideA * sideB < 0) {
+      const t = sideA / (sideA - sideB);
+      gap = Math.min(gap, hullGap({ x: a.x + dx * t, z: a.z + dz * t }, v));
+    }
+    const reach = v.bike ? 0.72 : 1.3;
+    for (const end of v.boat ? [-1.1, 1.7] : v.heli ? [-reach, 0, reach] : [-reach, reach]) {
+      const t = Math.max(
+        0,
+        Math.min(1, ((v.x + end * sx - a.x) * dx + (v.z + end * sz - a.z) * dz) / length2)
+      );
+      gap = Math.min(gap, hullGap({ x: a.x + t * dx, z: a.z + t * dz }, v));
+    }
+    return gap;
+  }
+
+  function vehicleGap(v, other) {
+    if (v.heli && v.alt >= 3) return Infinity;
+    const reach = v.bike ? 0.72 : 1.3;
+    const axis = t => ({ x: v.x + Math.sin(v.h) * t, z: v.z - Math.cos(v.h) * t });
+    const gap =
+      pathHullGap(axis(v.boat ? -1.1 : -reach), axis(v.boat ? 1.7 : reach), other) -
+      (v.boat ? 1.12 : v.bike ? 0.52 : 1.02);
+    return v.heli ? Math.min(gap, hullGap(v, other) - 1.5) : gap;
+  }
+
+  // Distance from the oriented capsule and (for aircraft) its pad to
+  // an axis-aligned solid. Test both sets of endpoints and crossing axes.
+  function hullHitsBox(v, b) {
+    const reach = v.bike ? 0.72 : 1.3,
+      r = v.bike ? 0.52 : 1.02,
+      w = b.w / 2,
+      d = b.d / 2;
+    const x = v.x - b.x,
+      z = v.z - b.z;
+    if (Math.abs(x) >= w + 2.32 || Math.abs(z) >= d + 2.32) return false;
+    const gap = (x, z) => Math.hypot(Math.max(0, Math.abs(x) - w), Math.max(0, Math.abs(z) - d));
+    if (gap(x, z) < (v.heli ? 1.5 : r) - 1e-6) return true;
+    const dx = Math.sin(v.h) * reach,
+      dz = -Math.cos(v.h) * reach;
+    if (gap(x + dx, z + dz) < r - 1e-6 || gap(x - dx, z - dz) < r - 1e-6) return true;
+    if (intersection({ x: v.x - dx, z: v.z - dz }, { x: v.x + dx, z: v.z + dz }, b) >= 0)
+      return true;
+    for (const sx of [-w, w])
+      for (const sz of [-d, d]) if (hullGap({ x: b.x + sx, z: b.z + sz }, v) < -1e-6) return true;
+    return false;
+  }
+  function onLand(v) {
+    const reach = v.bike ? 0.72 : 1.3,
+      r = v.bike ? 0.52 : 1.02;
+    const extent = t => Math.max(v.heli ? 1.5 : 0, r + reach * Math.abs(t)) - 1e-6;
+    const dx = extent(Math.sin(v.h)),
+      dz = extent(Math.cos(v.h));
+    return v.x >= -41 + dx && v.x <= 420 - dx && v.z >= -216 + dz && v.z <= 148 - dz;
+  }
+  function clearHull(v, solids) {
+    if (!onLand(v)) return false;
+    const grid = getGrid(solids);
+    const x = v.x - GRID_MIN_X,
+      z = v.z - GRID_MIN_Z;
+    for (let j = Math.floor((z - 2.32) / GRID_CELL); j <= Math.floor((z + 2.32) / GRID_CELL); j++)
+      for (let i = Math.floor((x - 2.32) / GRID_CELL); i <= Math.floor((x + 2.32) / GRID_CELL); i++)
+        for (const b of grid[j * GRID_COLS + i] || []) if (hullHitsBox(v, b)) return false;
+    return true;
+  }
 
   function createVehicleIndex() {
     // The occupied vehicle is read at query time. Every other owned vehicle stays
@@ -1558,6 +2086,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCEnv;
     }
 
     return {
+      blocked(a, b, margin, radius) {
+        if (active && blocksWalk(a, b, active, radius)) return true;
+        const left = column(Math.min(a.x, b.x) - margin),
+          right = column(Math.max(a.x, b.x) + margin);
+        const first = row(Math.min(a.z, b.z) - margin),
+          last = row(Math.max(a.z, b.z) + margin);
+        for (let r = first; r <= last; r++)
+          for (let col = left; col <= right; col++) {
+            const cell = buckets[r * columns + col];
+            if (!cell) continue;
+            for (const o of cell)
+              if (
+                o.radius == null
+                  ? blocksWalk(a, b, o, radius)
+                  : crossesCircle(a, b, o, radius + o.radius)
+              )
+                return true;
+          }
+        return false;
+      },
       prepare(cars, vehicle) {
         for (const bucket of used) bucket.length = 0;
         used.length = 0;
@@ -1603,11 +2151,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCEnv;
     _others.length = 0;
     for (let i = 0; i < cars.length; i++) {
       const o = cars[i];
-      if (o !== v && !(o.heli && o.alt > 3) && dist(o, v) < 7) _others.push(o);
+      if (o !== v && !(o.heli && o.alt >= 3) && dist(o, v) < 7) _others.push(o);
     }
     for (let i = 0; i < traffic.length; i++) {
       const o = traffic[i];
-      if (o !== v && !(o.heli && o.alt > 3) && dist(o, v) < 7) _others.push(o);
+      if (o !== v && !(o.heli && o.alt >= 3) && dist(o, v) < 7) _others.push(o);
     }
     const hx = Math.sin(v.h),
       hz = -Math.cos(v.h);
@@ -1672,24 +2220,269 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCEnv;
     return struck;
   }
 
-  function checkPedestrianHit(v, old, people, dist) {
-    return people.some(n => n.state !== 'riding' && dist(v, n) < 2.3 && dist(v, n) < dist(old, n));
+  function checkPedestrianHit(v, old, people) {
+    return people.some(n => {
+      if (n.state === 'riding' || Math.abs(n.x - v.x) > 2.65 || Math.abs(n.z - v.z) > 2.65)
+        return false;
+      const gap = hullGap(n, v);
+      return gap < 0.32 && gap < hullGap(n, old);
+    });
   }
 
   return {
     allowed,
     move,
     createVehicleIndex,
-    officerRoute,
+    hullGap,
+    intersection,
+    crossesCircle,
+    blocksWalk,
+    clearHull,
+    hullHitsBox,
+    onLand,
+    clearPath,
+    findRoute,
+    boundaryRoute,
+    searchRoute,
+    pathHullGap,
+    vehicleGap,
     resolveVehicleContact,
     checkPedestrianHit,
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PCCollision;
 
+      const PCPlacement = (() => {
+  const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
+  const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
+  const { xs, zs, roadNode, neighbors, lane, dist, solids } = env;
+  const roads = [];
+  for (let i = 0; i < xs.length; i++)
+    for (let j = 0; j < zs.length; j++) {
+      const a = roadNode(i, j);
+      for (const b of neighbors(a)) roads.push({ a, b, ...lane(a, b) });
+    }
+  function position({ a, b, rx, rz, dx, dz, h }, t) {
+    return { a, b, h, x: a.x + rx + dx * t, z: a.z + rz + dz * t };
+  }
+  function vacant(g, s, clearance, ignore) {
+    const near = o =>
+      o !== ignore &&
+      !(o.heli && o.alt >= 3) &&
+      Math.abs(o.x - s.x) < clearance &&
+      dist(s, o) < clearance;
+    return (
+      collision.allowed(s, 2.32, solids) &&
+      !g.cars.some(near) &&
+      !g.traffic.some(near) &&
+      (g.vehicle || !near(g.player)) &&
+      (!g.officer || !near(g.officer)) &&
+      !g.people.some(n => n.state !== 'riding' && Math.abs(n.x - s.x) < 2.7 && dist(n, s) < 2.7)
+    );
+  }
+  // Project exclusion circles onto the lane and subtract their intervals.
+  // One pass per directed road, bounded by the number of live obstacles.
+  // Stay upstream of the stop line so a new driver can join traffic normally.
+  function* openings(g, lanes, clearance, ignore) {
+    const occupied = [...g.cars, ...g.traffic];
+    if (!g.vehicle) occupied.push(g.player);
+    if (g.officer) occupied.push(g.officer);
+    for (const road of lanes) {
+      const start = position(road, 0),
+        end = dist(road.a, road.b) - 14;
+      const intervals = [];
+      for (const o of occupied) {
+        if (o === ignore || (o.heli && o.alt >= 3)) continue;
+        const x = o.x - start.x,
+          z = o.z - start.z;
+        const across = x * road.dz - z * road.dx,
+          along = x * road.dx + z * road.dz;
+        if (Math.abs(across) >= clearance || along < 8 - clearance || along > end + clearance)
+          continue;
+        const span = Math.sqrt(clearance * clearance - across * across);
+        intervals.push([along - span, along + span]);
+      }
+      intervals.sort((a, b) => a[0] - b[0]);
+      let cursor = 8;
+      intervals.push([end, end]);
+      for (const [lo, hi] of intervals) {
+        if (lo > cursor) {
+          const s = position(road, (cursor + Math.min(lo, end)) / 2);
+          if (vacant(g, s, clearance, ignore)) yield s;
+        }
+        cursor = Math.max(cursor, hi);
+        if (cursor >= end) break;
+      }
+    }
+  }
+  function trafficSpot(g, ignore) {
+    const lanes = roads.slice().sort((r, s) => dist(s.a, g.player) - dist(r.a, g.player));
+    for (const road of lanes) {
+      const spot = position(road, 24);
+      if (vacant(g, spot, 7, ignore)) return spot;
+    }
+    for (const buffer of [7, 4.7]) {
+      const spot = openings(g, lanes, buffer, ignore).next().value;
+      if (spot) return spot;
+    }
+  }
+  function hitsPerson(g, v) {
+    const hits = p =>
+      Math.abs(p.x - v.x) < 3 && Math.abs(p.z - v.z) < 3 && collision.hullGap(p, v) < 0.32 - 1e-6;
+    return (g.officer && hits(g.officer)) || g.people.some(n => n.state !== 'riding' && hits(n));
+  }
+  function occupied(g, v, ignore, nearby = g.cars) {
+    const blocks = c =>
+      c !== ignore &&
+      Math.abs(c.x - v.x) < 5.2 &&
+      Math.abs(c.z - v.z) < 5.2 &&
+      collision.vehicleGap(v, c) < -1e-6;
+    return nearby.some(blocks) || g.traffic.some(blocks) || hitsPerson(g, v);
+  }
+  function roadSpot(g, car, origin) {
+    const clear = p => {
+      const v = { ...car, ...p };
+      return collision.clearHull(v, solids) && !occupied(g, v, car);
+    };
+    if (clear(origin)) return origin;
+    for (let radius = 1; radius <= 12; radius++)
+      for (let k = 0; k < 16; k++) {
+        const angle = (k * Math.PI) / 8;
+        const p = {
+          x: origin.x + Math.cos(angle) * radius,
+          z: origin.z + Math.sin(angle) * radius,
+          h: origin.h,
+        };
+        if (clear(p)) return p;
+      }
+    const backup = trafficSpot(g, car);
+    if (backup) return { x: backup.x, z: backup.z, h: backup.h };
+  }
+  // Include overhangs that extend beyond the posts in the walking grid.
+  const furniture = env.props.map(p => {
+    switch (p.kind) {
+      case 'bench':
+        return { ...p, w: 0.82, d: 2 };
+      case 'kiosk':
+        return { ...p, w: 5.84, d: 3.7 };
+      case 'towel':
+        return { ...p, w: 0.95, d: 2 };
+      case 'lamp':
+        return { ...p, w: 0.65, d: 2, z: p.z - 0.675 };
+      default:
+        return p;
+    }
+  });
+  // Evaluate the same grounded hull during descent, turns, loading and recovery.
+  function landingFloor(g, v, x, z, nearby = g.cars, h = v.h) {
+    const body = { x, z, h, heli: true, alt: 0 };
+    let floor = collision.onLand(body) ? 0 : 3;
+    for (const b of solids) {
+      if (!collision.hullHitsBox(body, b)) continue;
+      floor = Math.max(floor, b.h ? b.h + 5 : 4);
+    }
+    for (const item of furniture) {
+      if (Math.abs(x - item.x) > 5.3 || Math.abs(z - item.z) > 5.3) continue;
+      if (
+        item.w
+          ? collision.hullHitsBox(body, item)
+          : collision.hullGap(item, body) < (item.kind === 'umbrella' ? 1.65 : 0.6)
+      )
+        floor = Math.max(floor, item.kind === 'palm' ? 12 : item.kind === 'lamp' ? 7 : 4);
+    }
+    for (const laneX of xs)
+      for (const laneZ of zs)
+        for (const side of [-1, 1]) {
+          const pole = { x: laneX + side * 8.75, z: laneZ + side * 8.75 };
+          if (Math.abs(x - pole.x) < 3 && collision.hullGap(pole, body) < 0.5)
+            floor = Math.max(floor, 6);
+        }
+    if (occupied(g, body, v, nearby)) floor = Math.max(floor, 3);
+    return floor;
+  }
+  function freeFoot(g, p, r = 0.4) {
+    const blocks = o => Math.abs(p.x - o.x) < 3.3 && collision.hullGap(p, o) < r;
+    return collision.allowed(p, r, solids) && !g.cars.some(blocks) && !g.traffic.some(blocks);
+  }
+  const localRadius = 16;
+  function nearStop(p, stop) {
+    return Number.isFinite(p?.x) && Number.isFinite(p.z) && dist(p, stop) <= localRadius + 1e-6;
+  }
+  function footSpot(g, origin, ignore, preferred) {
+    const clear = p =>
+      freeFoot(g, p) &&
+      !g.people.some(o => o !== ignore && o.state !== 'riding' && dist(o, p) < 0.75) &&
+      (!g.officer || dist(g.officer, p) > 0.75);
+    if (nearStop(preferred, origin) && clear(preferred)) return { x: preferred.x, z: preferred.z };
+    if (clear(origin)) return { x: origin.x, z: origin.z };
+    // Search locally first, then try sidewalks around the road network.
+    for (let radius = 1; radius <= localRadius; radius++)
+      for (let i = 0; i < 16; i++) {
+        const angle = (i * Math.PI) / 8;
+        const p = {
+          x: origin.x + radius * Math.cos(angle),
+          z: origin.z + radius * Math.sin(angle),
+        };
+        if (clear(p)) return p;
+      }
+    // Dense parking can cover every spoke while leaving space between
+    // them. Refine only after the ordinary placement search is exhausted.
+    for (let ring = 1; ring <= localRadius * 4; ring++) {
+      const count = Math.ceil(2 * Math.PI * ring);
+      for (let i = 0; i < count; i++) {
+        const angle = (2 * Math.PI * (i + 0.5 * (ring % 2))) / count;
+        const p = {
+          x: origin.x + (ring / 4) * Math.cos(angle),
+          z: origin.z + (ring / 4) * Math.sin(angle),
+        };
+        if (clear(p)) return p;
+      }
+    }
+    let nearest,
+      gap = Infinity;
+    for (const road of roads)
+      for (let t = 10; t <= 58; t += 4) {
+        const p = {
+          x: road.a.x + road.dx * t + road.rx * 3.25,
+          z: road.a.z + road.dz * t + road.rz * 3.25,
+        };
+        const d = dist(origin, p);
+        if (d < gap && clear(p)) {
+          nearest = p;
+          gap = d;
+        }
+      }
+    if (nearest) return nearest;
+    // A lane-free promenade remains usable even if every street is full.
+    for (let x = -39; x <= -12; x += 2)
+      for (let z = -214; z < 147; z += 2) if (clear({ x, z })) return { x, z };
+  }
+  function placePerson(g, n, point, preferred) {
+    const p = footSpot(g, point, n, preferred);
+    if (p) Object.assign(n, p);
+  }
+  return {
+    nearStop,
+    placePerson,
+    roadSpot,
+    landingFloor,
+    hitsPerson,
+    occupied,
+    roads,
+    position,
+    vacant,
+    openings,
+    trafficSpot,
+    freeFoot,
+    footSpot,
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = PCPlacement;
+
     </script>
     <script>
       const PCVehicles = (() => {
+  const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
   // --- Steering & Input Resolution ---
 
   function computeTurn(input, vehicle, clamp) {
@@ -1700,40 +2493,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCCollisio
   // --- Helicopter Flight, Altitude & Landing ---
 
   function stepHelicopter(v, p, input, forward, turn, dt, env) {
-    const { buildings, props, xs, zs, nearbyCars, traffic, dist, clamp } = env;
-    const clearance = (x, z) => {
-      let floor = x < -40 ? 3 : 0;
-      for (const b of buildings)
-        if (Math.abs(b.x - x) < b.w / 2 + 2 && Math.abs(b.z - z) < b.d / 2 + 2)
-          floor = Math.max(floor, b.h + 5);
-      for (const item of props)
-        if (dist(item, { x, z }) < 2.1)
-          floor = Math.max(floor, item.kind === 'palm' ? 12 : item.kind === 'lamp' ? 7 : 4);
-      for (const laneX of xs)
-        for (const laneZ of zs)
-          for (const side of [-1, 1])
-            if (Math.hypot(x - laneX - side * 8.75, z - laneZ - side * 8.75) < 2)
-              floor = Math.max(floor, 6);
-      const point = { x, z };
-      const blocksLanding = c => c !== v && dist(c, point) < 3.4;
-      if (nearbyCars(point, 3.4).some(blocksLanding) || traffic.some(blocksLanding))
-        floor = Math.max(floor, 3);
-      return floor;
-    };
+    const { clearance, clamp } = env;
     const floor = clearance(v.x, v.z),
       lift = Number(!!input.rise) - Number(!!input.descend);
     if (lift > 0) v.alt = Math.min(75, v.alt + dt * 8);
     else if (lift < 0) v.alt = Math.min(v.alt, Math.max(floor, v.alt - dt * 6));
+    const previousHeading = v.h;
     v.h += turn * dt * 1.45;
+    if (turn && clearance(v.x, v.z) > v.alt) v.h = previousHeading;
     if (v.alt > 0.6) {
       v.speed = clamp(
-        (v.speed + forward * 12 * dt) * Math.exp(-dt * (input.brake ? 3 : forward ? 0.24 : 1.6)),
+        (v.speed + (input.brake ? 0 : forward * 12 * dt)) *
+          Math.exp(-dt * (input.brake ? 3 : forward ? 0.24 : 1.6)),
         -10,
         28
       );
       const x = clamp(v.x + Math.sin(v.h) * v.speed * dt, -129, 419),
         z = clamp(v.z - Math.cos(v.h) * v.speed * dt, -215, 147);
       if (v.alt >= clearance(x, z)) {
+        if (Math.hypot(x - v.x, z - v.z) < 1e-7) v.speed = 0;
         v.x = x;
         v.z = z;
       } else v.speed = 0;
@@ -1744,17 +2522,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCCollisio
   // --- Boat Movement & Steering ---
 
   function stepBoat(v, p, input, forward, turn, dt, env) {
-    const { dist, clamp } = env;
-    const previous = { x: v.x, z: v.z };
+    const { dist, clamp, cars, harborBoat, marine } = env;
+    const previous = { x: v.x, z: v.z, h: v.h, boat: true };
     v.speed = clamp(
-      (v.speed + forward * dt * 8) * Math.exp(-dt * (input.brake ? 3 : forward ? 0.17 : 0.65)),
+      (v.speed + (input.brake ? 0 : forward * dt * 8)) *
+        Math.exp(-dt * (input.brake ? 3 : forward ? 0.17 : 0.65)),
       -5,
       22
     );
     v.h += turn * dt * 1.35 * clamp(v.speed / 4, -1, 1);
     v.x = clamp(v.x + Math.sin(v.h) * v.speed * dt, -130, -44);
     v.z = clamp(v.z - Math.cos(v.h) * v.speed * dt, -211, 141);
+    const blocked = other =>
+      other !== v &&
+      other.boat &&
+      dist(v, other) < 5.7 &&
+      collision.vehicleGap(v, other) < Math.min(0, collision.vehicleGap(previous, other));
+    if (cars.some(blocked) || (harborBoat && blocked(harborBoat)) || marine.some(blocked))
+      Object.assign(v, previous);
     v.waterSpeed = dist(v, previous) / Math.max(dt, 0.00001);
+    if (v.waterSpeed < 1e-5) v.speed = 0;
     Object.assign(p, { x: v.x, z: v.z, h: v.h });
   }
 
@@ -1763,7 +2550,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCCollisio
   function stepRoadVehicle(v, input, forward, turn, dt, clamp) {
     const accel =
       forward > 0 ? (v.speed < 0 ? 15 : 8.5) : forward < 0 ? (v.speed > 0 ? -17 : -5.5) : 0;
-    v.speed += accel * dt * (v.bike ? 1.28 : 1);
+    if (!input.brake) v.speed += accel * dt * (v.bike ? 1.28 : 1);
     v.speed *= Math.exp(-dt * (input.brake ? 3.5 : forward ? 0.16 : 0.74));
     v.speed = clamp(v.speed, -7, v.bike ? 31 : 27);
     v.steer += (turn - v.steer) * Math.min(1, dt * 7);
@@ -1781,20 +2568,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCCollisio
 
   // --- Vehicle Boarding & Exiting Helpers ---
 
-  function disembarkBoat(v, p) {
-    v.speed = 0;
-    v.steer = 0;
-    Object.assign(p, { car: null, x: -39, z: v.z, h: Math.PI / 2 });
-  }
-
   function findExitSpot(v, env) {
-    const { allowed, traffic, cars, dist } = env;
-    const spots = [-1, 1, -1.6, 1.6, -2, 2].map(n => ({
-      x: v.x + Math.cos(v.h) * 2.1 * n,
-      z: v.z + Math.sin(v.h) * 2.1 * n,
-    }));
+    const { clearExit, traffic, cars, marine, harborBoat } = env;
+    const others = [...traffic, ...cars, ...marine];
+    if (harborBoat) others.push(harborBoat);
+    const spots = v.boat
+      ? [{ x: -39, z: v.z, h: Math.PI / 2 }]
+      : [-1, 1, -1.6, 1.6, -2, 2].map(n => ({
+          x: v.x + Math.cos(v.h) * 2.1 * n,
+          z: v.z + Math.sin(v.h) * 2.1 * n,
+        }));
     return spots.find(
-      s => allowed(s, 0.4) && ![...traffic, ...cars].some(c => c !== v && dist(c, s) < 1.55)
+      s => clearExit(s) && !others.some(c => c !== v && collision.pathHullGap(v, s, c) < 0.4)
     );
   }
 
@@ -1814,7 +2599,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCCollisio
     stepHelicopter,
     stepBoat,
     stepRoadVehicle,
-    disembarkBoat,
     findExitSpot,
     exitVehicle,
     enterVehicle,
@@ -1828,7 +2612,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
   const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
   const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
 
-  const { xs, zs, clamp, dist, angle, sea, buildings, roadNode, neighbors, lane } = env;
+  const placement = typeof PCPlacement !== 'undefined' ? PCPlacement : require('./placement.js');
+  const { xs, zs, clamp, dist, angle, sea, buildings } = env;
 
   // --- Police Boat & Harbor Launch Handling ---
 
@@ -1860,27 +2645,58 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
 
   // --- Dispatch & Escalation (Cruisers, Roadblocks, Air & Marine) ---
 
-  function dispatch(g, level, makeCar) {
+  function dispatch(g, level, makeCar, origin = g.player) {
+    if (!g.patrols.length) return;
     const required = Math.max(1, level);
     while (g.patrols.length > required) {
       const withdrawn = g.patrols.pop();
       g.traffic = g.traffic.filter(c => c !== withdrawn);
     }
-    if (g.patrols.length >= required) return;
-    const entries = [];
-    for (let i = 0; i < xs.length; i++)
-      for (let j = 0; j < zs.length; j++) {
-        const a = roadNode(i, j);
-        for (const b of neighbors(a)) {
-          const l = lane(a, b),
-            x = a.x + l.rx + l.dx * 22,
-            z = a.z + l.rz + l.dz * 22;
-          const range = dist({ x, z }, g.player);
-          if (range > 48) entries.push({ a, b, x, z, h: l.h, range });
-        }
+    if (!level) {
+      // A free-driving responder no longer has a valid civilian lane or turn.
+      if (g.patrol.state !== 'road' && g.patrol.state !== 'turn') {
+        delete g.patrol.nav;
+        if (!g.redeployTraffic(g.patrol)) g.deferTraffic(g.patrol);
       }
-    const p = g.player,
-      heading = p.h;
+      return;
+    }
+    const localResponse = !g.alert && dist(g.patrol, origin) > 95;
+    if (!localResponse && g.patrols.length >= required) return;
+    const entries = placement.roads
+      .map(road => placement.position(road, 22))
+      .map(s => ({ ...s, range: dist(s, origin) }))
+      .filter(s => s.range > 48);
+    const p = origin,
+      heading = p.h ?? g.player.h;
+    const vacant = (s, clearance) => placement.vacant(g, s, clearance);
+    const findEntry = score => {
+      entries.sort((a, b) => score(a) - score(b));
+      const free = entries.find(s => vacant(s, 12));
+      if (free) return free;
+      // Recompute free intervals after each allocation so remaining gaps
+      // can accommodate multiple responders on the same road.
+      for (const clearance of [7, 4.7]) {
+        let best,
+          bestScore = Infinity;
+        for (const s of placement.openings(g, placement.roads, clearance)) {
+          s.range = dist(s, p);
+          if (s.range <= 48) continue;
+          const cost = score(s);
+          if (cost < bestScore) {
+            best = s;
+            bestScore = cost;
+          }
+        }
+        if (best) return best;
+      }
+    };
+    if (localResponse) {
+      // Approach from behind or the side. Reserve head-on interception for roadblocks.
+      const score = e =>
+        e.range + Math.max(0, (e.x - p.x) * Math.sin(heading) - (e.z - p.z) * Math.cos(heading));
+      const spot = findEntry(score);
+      if (spot) Object.assign(g.patrol, spot, { speed: 0, yielding: false, state: 'pursuit' });
+    }
     while (g.patrols.length < required) {
       const index = g.patrols.length,
         desired = heading + [0, Math.PI / 2, 0, -Math.PI / 2, Math.PI, 0][index];
@@ -1888,14 +2704,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
         const direction = Math.atan2(e.x - p.x, p.z - e.z);
         return Math.abs(angle(desired, direction)) * 75 + Math.abs(e.range - 68);
       };
-      entries.sort((a, b) => score(a) - score(b));
-      const spot = entries.find(s => ![...g.traffic, ...g.cars].some(c => dist(c, s) < 12));
+      const spot = findEntry(score);
       if (!spot) break;
       const c = {
         ...makeCar(100 + index, spot.x, spot.z, spot.h, '#455668', 1),
         a: spot.a,
         b: spot.b,
-        state: 'road',
+        state: 'pursuit',
         cruise: 10,
         wait: 0,
         patrol: true,
@@ -1909,38 +2724,90 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
           z: p.z - Math.cos(heading) * (index === 2 ? 65 : 120),
         };
         routes.sort((a, b) => dist(a, ahead) - dist(b, ahead));
-        const laneSpot = routes.find(
-          e => dist(e, p) > 40 && ![...g.traffic, ...g.cars].some(o => dist(o, e) < 10)
-        );
-        if (laneSpot) {
-          Object.assign(c, {
-            x: laneSpot.x,
-            z: laneSpot.z,
-            h: laneSpot.h,
-            a: laneSpot.a,
-            b: laneSpot.b,
-            blockHeading: laneSpot.h + Math.PI / 2,
-            blockTime: 18,
-            state: 'blocking',
-          });
-        }
+        const laneSpot = routes.find(e => dist(e, p) > 40 && vacant(e, 10)) || spot;
+        Object.assign(c, {
+          x: laneSpot.x,
+          z: laneSpot.z,
+          h: laneSpot.h,
+          a: laneSpot.a,
+          b: laneSpot.b,
+          blockHeading: laneSpot.h + Math.PI / 2,
+          blockTime: 18,
+          state: 'blocking',
+        });
       }
       g.traffic.push(c);
       g.patrols.push(c);
     }
   }
 
+  // Plan around moored vessels with turning room for the bow. Keep transient
+  // waypoints separate from the serialized positions of responding launches.
+  const marineRoutes = new WeakMap();
+  function steerLaunch(g, u, goal, dt, speed, moored) {
+    const clear = (a, b) =>
+      sea(b) &&
+      moored.every(o => {
+        const clearance = collision.hullGap(a, o);
+        return collision.pathHullGap(a, b, o) >= Math.min(2.85, clearance) - 1e-7;
+      });
+    let next = goal;
+    if (!clear(u, goal)) {
+      let route = marineRoutes.get(u);
+      if (!route || route.until <= g.time || dist(route.goal, goal) > 4) {
+        const path = collision.searchRoute(
+          u,
+          goal,
+          3,
+          dist,
+          clear,
+          n => n.gap < 4 && clear(n, goal)
+        );
+        route = { goal, path, until: g.time + 0.6 };
+        marineRoutes.set(u, route);
+      }
+      if (route.path.length && dist(u, route.path[0]) < 0.1) route.path.shift();
+      next = route.path[0];
+      if (!next) return;
+    } else marineRoutes.delete(u);
+    const d = dist(u, next);
+    if (d < 0.1) return;
+    const step = Math.min(1, (speed * dt) / d);
+    const heading = Math.atan2(next.x - u.x, u.z - next.z);
+    const candidate = {
+      boat: true,
+      x: u.x + (next.x - u.x) * step,
+      z: u.z + (next.z - u.z) * step,
+      h: u.h + clamp(angle(u.h, heading), -3 * dt, 3 * dt),
+    };
+    const blocked = o =>
+      o !== u &&
+      dist(candidate, o) < 5.7 &&
+      collision.vehicleGap(candidate, o) < Math.min(0, collision.vehicleGap(u, o));
+    if (!moored.some(blocked) && !g.marine.some(blocked) && !blocked(g.vehicle))
+      Object.assign(u, candidate);
+  }
+
   function supportTick(g, dt) {
-    const w = g.alert,
-      p = g.player;
+    const w = g.alert;
     if (!w) {
       g.air = null;
       g.marine.length = 0;
       return;
     }
+    const p = w.seen ? g.player : w.origin;
     if (w.level < 4) g.air = null;
-    else if (!g.air) g.air = { x: p.x + 28, z: p.z + 31, h: 0, alt: 15, id: 801 };
+    else if (!g.air)
+      g.air = {
+        x: p.x + (p.x > 392 ? -28 : 28),
+        z: p.z + (p.z > 117 ? -31 : 31),
+        h: 0,
+        alt: 15,
+        id: 801,
+      };
     const count = g.vehicle?.boat ? (w.level >= 5 ? 2 : 1) : 0;
+    const moored = count ? g.cars.filter(c => c.boat && c !== g.vehicle) : [];
+    if (count && g.harborBoat) moored.push(g.harborBoat);
     if (g.marine.length > count) g.marine.length = count;
     while (g.marine.length < count) {
       const k = g.marine.length;
@@ -1950,8 +2817,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
         { x: p.x + 18, z: p.z + 30 },
         { x: p.x + 18, z: p.z - 32 },
       ].map(q => ({ x: clamp(q.x, -130, -44), z: clamp(q.z, -211, 141) }));
-      const q =
-        choices.find(q => dist(p, q) > 22 && g.marine.every(m => dist(m, q) > 22)) || choices[k];
+      const free = q =>
+        dist(p, q) > 22 &&
+        dist(g.player, q) > 6 &&
+        g.marine.every(m => dist(m, q) > 22) &&
+        moored.every(o => dist(o, q) > 5.7);
+      let q = choices.find(free);
+      if (!q) {
+        for (let x = -130; x <= -44 && !q; x += 8)
+          for (let z = -211; z <= 141; z += 8)
+            if (free({ x, z })) {
+              q = { x, z };
+              break;
+            }
+        if (!q) break;
+      }
       g.marine.push({
         ...q,
         id: g.marine.some(m => m.id === 810) ? 811 : 810,
@@ -1969,10 +2849,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
       u.x += (dx * step) / d;
       u.z += (dz * step) / d;
     }
-    const target = w.seen ? p : w.origin;
+    const target = p;
     if (g.air) {
       const a = g.time * 0.4;
-      follow(g.air, target.x + Math.cos(a) * 8, target.z + Math.sin(a) * 8, 12);
+      follow(
+        g.air,
+        clamp(target.x + Math.cos(a) * 8, -130, 420),
+        clamp(target.z + Math.sin(a) * 8, -216, 148),
+        12
+      );
       let roof = 0;
       for (const b of buildings)
         if (Math.abs(b.x - g.air.x) < b.w / 2 + 9 && Math.abs(b.z - g.air.z) < b.d / 2 + 9)
@@ -1980,50 +2865,50 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
       g.air.alt = Math.max(roof + 3, g.air.alt + clamp(roof + 15 - g.air.alt, -dt * 5, dt * 12));
     }
     g.marine.forEach((u, k) => {
-      follow(
+      steerLaunch(
+        g,
         u,
-        clamp(target.x + (k ? 3 : 0), -130, -44),
-        clamp(target.z, -211, 141),
-        10 + w.level * 0.7
+        { x: clamp(target.x + (k ? 3 : 0), -130, -44), z: clamp(target.z, -211, 141) },
+        dt,
+        10 + w.level * 0.7,
+        moored
       );
     });
   }
 
   // --- Line-of-Sight Detection, Wanted Trigger & Pursuit Loop ---
 
-  function policeSee(g, point, witness = false) {
+  const cover = env.solids.filter(b => b.h || b.w >= 5);
+
+  function visible(g, c, point, witness = false) {
     if (g.inside) return false;
-    return [
-      ...g.patrols,
-      ...g.marine,
-      ...(g.air ? [g.air] : []),
-      ...(g.officer ? [g.officer] : []),
-    ].some(c => {
-      const dx = point.x - c.x,
-        dz = point.z - c.z,
-        d = Math.hypot(dx, dz);
-      if (d > (c === g.air ? 30 : g.marine.includes(c) ? 32 : 38 + (g.alert?.level || 0) * 2))
-        return false;
-      if (witness && d > 5 && dx * Math.sin(c.h) - dz * Math.cos(c.h) < d * 0.25) return false;
-      for (let f = 1; f < d; f++) {
-        const x = c.x + (dx * f) / d,
-          z = c.z + (dz * f) / d;
-        if (
-          buildings.some(
-            b =>
-              Math.abs(x - b.x) < b.w / 2 &&
-              Math.abs(z - b.z) < b.d / 2 &&
-              (c !== g.air || b.h > 1 + (c.alt - 1) * (1 - f / d))
-          )
-        )
-          return false;
-      }
-      return true;
+    const d = dist(c, point),
+      air = c === g.air;
+    if (d > (air ? 30 : c.boat ? 32 : 38 + (g.alert?.level || 0) * 2)) return false;
+    if (
+      witness &&
+      d > 5 &&
+      (point.x - c.x) * Math.sin(c.h) - (point.z - c.z) * Math.cos(c.h) < d * 0.25
+    )
+      return false;
+    return !cover.some(box => {
+      const exit = collision.intersection(c, point, box);
+      return exit >= 0 && (!air || (box.h ?? 3) > 1 + (c.alt - 1) * (1 - exit));
     });
   }
 
+  function policeSee(g, point, witness = false) {
+    const sees = unit => visible(g, unit, point, witness);
+    return (
+      g.patrols.some(sees) ||
+      g.marine.some(sees) ||
+      !!(g.air && sees(g.air)) ||
+      !!(g.officer && sees(g.officer))
+    );
+  }
+
   function reportCrash(g, pedestrian = false, makeCar) {
-    if (g.time - g.lastImpact < 4 && (!pedestrian || (g.alert?.level || 0) >= 2)) return;
+    if (g.time - g.lastImpact < impactDelay && (!pedestrian || (g.alert?.level || 0) >= 2)) return;
     g.lastImpact = g.time;
     startPursuit(g, pedestrian ? 2 : 1, g.player, makeCar);
     g.notify(
@@ -2034,7 +2919,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
 
   function startPursuit(g, minimum, point, makeCar) {
     const level = Math.min(6, Math.max(minimum, (g.alert?.level || 0) + 1));
-    dispatch(g, level, makeCar);
+    dispatch(g, level, makeCar, point);
+    for (const c of g.patrols)
+      if (c.state !== 'blocking') {
+        c.state = 'pursuit';
+        c.yielding = false;
+        delete c.nav;
+      }
     g.dirty = true;
     g.alert = {
       level,
@@ -2044,98 +2935,409 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
       scan: 0,
       origin: { x: point.x, z: point.z },
     };
-    if (!g.officer) {
-      const corners = xs.flatMap(x => zs.map(z => ({ x: x + 5, z: z + 5 })));
-      const officerSpawn = corners
-        .filter(n => dist(n, g.player) > 15)
-        .sort((a, b) => dist(a, g.player) - dist(b, g.player))[0];
-      g.officer = { ...officerSpawn, h: 0, walk: 0, route: [], replan: 0 };
+    if (g.officer) delete g.officer.nav;
+    else assignOfficer(g, point);
+    if (level >= 4 && !g.air) supportTick(g, 0);
+  }
+
+  const corners = xs.flatMap(x =>
+    zs.flatMap(z => [-5, 5].flatMap(dx => [-5, 5].map(dz => ({ x: x + dx, z: z + dz }))))
+  );
+  const sidewalks = xs.flatMap(x =>
+    zs.flatMap(z =>
+      [-10.5, 10.5].flatMap(side =>
+        [-34, -17, 17, 34].flatMap(offset => [
+          { x: x + side, z: z + offset },
+          { x: x + offset, z: z + side },
+        ])
+      )
+    )
+  );
+  function assignOfficer(g, point, retry = 0) {
+    const units = [...g.traffic, ...g.cars].filter(c => !(c.heli && c.alt >= 3));
+    const available = n =>
+      dist(n, point) > 15 &&
+      dist(n, g.player) > 15 &&
+      (!g.officer || dist(n, g.officer) > 5) &&
+      collision.allowed(n, 0.32, env.solids) &&
+      !units.some(c => Math.abs(c.x - n.x) < 3 && collision.hullGap(n, c) < 0.32) &&
+      !g.people.some(o => o.state !== 'riding' && dist(o, n) < 0.75);
+    const nearest = (a, b) => dist(a, point) - dist(b, point);
+    const preferred = corners.filter(available).sort(nearest);
+    const target = { x: clamp(point.x, -40.6, 419.6), z: clamp(point.z, -215.6, 147.6) };
+    // A partial path is useful in pursuit, but cannot certify a spawn.
+    // Check a small number of local corners and alternative sidewalk approaches.
+    let approach;
+    const blockers = units.filter(o => o !== g.vehicle);
+    function reachable(n) {
+      const route = collision.findRoute(n, target, env, 0.32, blockers, 1.8, retry);
+      const end = route.at(-1);
+      if (!end || dist(end, target) > 1.8 || !collision.clearPath(end, target, 0, env.solids))
+        return false;
+      // A long aisle can require walking around both sides even when
+      // standing beside the suspect. Bound actual walking distance instead.
+      let from = n,
+        remaining = 135;
+      for (const to of route) {
+        remaining -= dist(from, to);
+        if (
+          remaining < 0 ||
+          units.some(c => c !== g.vehicle && collision.pathHullGap(from, to, c) < 0.32)
+        )
+          return false;
+        from = to;
+      }
+      approach = route;
+      return true;
+    }
+    const local = preferred.filter(n => dist(n, point) <= 38);
+    const choices = list => list.filter(n => visible(g, n, point)).slice(0, 2);
+    const first = choices(local);
+    let spawn = !retry && first.find(reachable);
+    if (!spawn) {
+      const alternatives = sidewalks.filter(available).sort(nearest);
+      const candidates = [
+        ...new Set([...first, ...choices(alternatives), ...local, ...alternatives.slice(0, 4)]),
+      ];
+      // Try one different approach per recovery, never a batch of full
+      // searches in the same simulation step.
+      if (retry && candidates.length) {
+        const n = candidates[(retry - 1) % candidates.length];
+        if (reachable(n)) spawn = n;
+      } else if (!retry) spawn = candidates.slice(first.length, first.length + 2).find(reachable);
+      // Keep a land response to last sightings offshore, behind cover or
+      // off the walkable grid. Never replace an existing unit with a worse route.
+      if (!spawn && !g.officer) spawn = preferred[0] || alternatives[0];
+    }
+    if (spawn) {
+      g.officer = { ...spawn, h: 0, walk: 0 };
+      if (approach)
+        g.officer.nav = {
+          route: approach,
+          goal: target,
+          complete: true,
+          replan: 0,
+          blocked: 0,
+          attempt: 0,
+          retry: 0,
+        };
     }
   }
 
+  // Take a snapshot for routing. Check the next step against live positions too,
+  // since moving traffic can enter the path between replans.
+  function footprint(other) {
+    return other.style == null ? 0.4 : other.bike ? 1.25 : 2.32;
+  }
+
+  // Sample only at replans. Returning to a previous position after
+  // travelling several metres is different from waiting at a moving gate.
+  function repeatedApproach(nav, unit, time) {
+    const samples = (nav.samples ??= []);
+    const last = samples.at(-1);
+    const walked = last ? last.walked + dist(unit, last) : 0;
+    const loop = samples.some(
+      p => time - p.time >= 0.75 && walked - p.walked > 3 && dist(unit, p) < 0.8
+    );
+    if (loop) samples.length = 0;
+    samples.push({ x: unit.x, z: unit.z, time, walked });
+    if (samples.length > 16) samples.shift();
+    return loop;
+  }
+
+  function pursue(g, unit, goal, dt) {
+    const foot = unit === g.officer,
+      r = foot ? 0.32 : 2.32;
+    const nav = (unit.nav ??= { route: [], replan: 0, blocked: 0, attempt: 0, retry: 0 });
+    const gap = dist(unit, goal);
+    // Track actual progress across replans, including empty routes and loops.
+    // Never use a lost suspect's current position to relocate a responder.
+    if (foot) {
+      if (
+        !g.alert.seen ||
+        g.inside ||
+        g.vehicle?.boat ||
+        g.vehicle?.alt >= 3 ||
+        !nav.anchor ||
+        dist(nav.anchor, goal) > 4 ||
+        gap < nav.best - 1 ||
+        (gap <= 2.8 && visible(g, unit, goal))
+      ) {
+        nav.anchor = goal;
+        nav.best = gap;
+        nav.stalled = 0;
+        nav.retry = 0;
+        nav.remaining = Infinity;
+        nav.samples = null;
+      } else {
+        nav.stalled += dt;
+        if (nav.stalled >= 4 && !nav.frontier) {
+          nav.stalled = 0;
+          assignOfficer(g, goal, ++nav.retry);
+          if (unit !== g.officer) return;
+          nav.replan = dt;
+          return;
+        }
+      }
+    }
+    const stop = foot ? 1.4 : g.vehicle ? 5 : 2.9;
+    const obstacles = [...g.traffic, ...g.cars];
+    if (!foot) {
+      if (g.officer) obstacles.push(g.officer);
+      for (const n of g.people) if (n.state !== 'riding') obstacles.push(n);
+    }
+    const relevant = o => o !== unit && !(o.heli && o.alt >= 3);
+    nav.replan -= dt;
+    if (gap <= stop && collision.clearPath(unit, goal, 0, env.solids)) {
+      if (!foot) unit.speed = Math.max(0, unit.speed - 14 * dt);
+      nav.replan = 0;
+      return;
+    }
+    if (nav.replan <= 0 || dist(goal, nav.goal) > 6) {
+      const valid = route => {
+        const end = route.at(-1);
+        if (!end || dist(end, goal) > stop + 0.4 || !collision.clearPath(end, goal, 0, env.solids))
+          return false;
+        let from = unit;
+        for (const to of route) {
+          if (
+            !collision.clearPath(from, to, r, env.solids) ||
+            obstacles.some(
+              o => relevant(o) && o !== g.vehicle && collision.blocksWalk(from, to, o, r)
+            )
+          )
+            return false;
+          from = to;
+        }
+        return true;
+      };
+      // A detour can increase straight-line distance for several seconds.
+      // Keep its remaining segments only while they still lead to this goal.
+      const loop = foot && repeatedApproach(nav, unit, g.time);
+      const moved = nav.frontier && (nav.frontier.x !== goal.x || nav.frontier.z !== goal.z);
+      if (loop || moved) {
+        nav.attempt++;
+        nav.frontier = null;
+      }
+      if (!foot || loop || nav.blocked >= 0.25 || !valid(nav.route)) {
+        const blockers = [];
+        for (const o of obstacles) {
+          if (!relevant(o) || o === g.vehicle) continue;
+          blockers.push(foot ? o : { x: o.x, z: o.z, radius: footprint(o) + 0.15 });
+        }
+        // Keep geometry retries on the current officer. Dispatch, lost
+        // sightings and vehicle approaches still use the ordinary planner.
+        if (foot && g.alert.seen && !g.vehicle && !g.inside) nav.boundaryPass ??= 0;
+        else delete nav.boundaryPass;
+        nav.route = collision.findRoute(
+          unit,
+          goal,
+          env,
+          r,
+          blockers,
+          stop + 0.4,
+          nav.attempt,
+          foot ? nav : undefined
+        );
+        nav.complete = foot && valid(nav.route);
+        if (foot && !nav.complete && !nav.frontier) nav.attempt++;
+      } else {
+        nav.complete = true;
+        nav.frontier = null;
+      }
+      if (foot && nav.complete) {
+        const left = nav.route.reduce(
+          (sum, p, i, path) => sum + dist(i ? path[i - 1] : unit, p),
+          0
+        );
+        if (left < nav.remaining - 0.5) {
+          nav.stalled = 0;
+          nav.remaining = left;
+        }
+      }
+      nav.replan = foot ? 0.5 : 0.75;
+      nav.goal = goal;
+      nav.blocked = 0;
+    }
+    // A clear final approach follows the live sighting between route updates.
+    // Otherwise a runner can stay just beyond reach of an outdated waypoint.
+    const direct = nav.route[0] === nav.goal;
+    const next =
+      direct && gap < 12 && collision.clearPath(unit, goal, r, env.solids) ? goal : nav.route[0];
+    if (!next) {
+      if (!foot) unit.speed = 0;
+      return;
+    }
+    const d = dist(unit, next);
+    // At tight corners even a few centimetres change the swept clearance.
+    // Finish the leg with the bounded step below unless the shortcut is safe.
+    const after = nav.route[1];
+    if (
+      d < 0.05 &&
+      (!foot ||
+        !after ||
+        d < 1e-8 ||
+        (collision.clearPath(unit, after, r, env.solids) &&
+          !obstacles.some(o => relevant(o) && collision.blocksWalk(unit, after, o, r))))
+    ) {
+      nav.route.shift();
+      if (!nav.route.length) nav.replan = 0;
+      return;
+    }
+    const dx = (next.x - unit.x) / d,
+      dz = (next.z - unit.z) / d;
+    const heading = Math.atan2(dx, -dz);
+    let speed = 6.8,
+      nextHeading = unit.h;
+    if (foot) unit.h = heading;
+    else {
+      const turn = angle(unit.h, heading);
+      nextHeading += clamp(turn, -3.6 * dt, 3.6 * dt);
+      const desired = Math.min(
+        16 + g.alert.level * 1.4,
+        Math.max(g.vehicle ? 4 : 7, (gap - stop) * 3)
+      );
+      speed = unit.speed = Math.min(desired * Math.max(0, Math.cos(turn)), unit.speed + dt * 10);
+    }
+    const step = Math.min(d, dt * speed);
+    const candidate = { x: unit.x + dx * step, z: unit.z + dz * step };
+    if (!foot) candidate.h = nextHeading;
+    const blocks = o =>
+      relevant(o) &&
+      (foot && o !== g.player
+        ? collision.blocksWalk(unit, candidate, o, r)
+        : collision.crossesCircle(unit, candidate, o, r + footprint(o)));
+    if (
+      (!foot &&
+        (!collision.clearHull(candidate, env.solids) ||
+          placement.occupied(g, candidate, unit) ||
+          (!g.vehicle && collision.hullGap(g.player, candidate) < 0.4 - 1e-6))) ||
+      !collision.clearPath(unit, candidate, r, env.solids) ||
+      obstacles.some(blocks) ||
+      (!g.vehicle && blocks(g.player))
+    ) {
+      if (!foot) unit.speed = 0;
+      nav.blocked += dt;
+      if (nav.blocked >= 0.25) nav.replan = 0;
+      return;
+    }
+    Object.assign(unit, candidate);
+    if (foot) unit.walk += step * 4;
+  }
+
+  function canArrest(g) {
+    const v = g.vehicle,
+      p = g.player;
+    if (g.inside || !g.alert.seen) return false;
+    const close = (unit, range) => dist(unit, p) < range && visible(g, unit, p);
+    if (v?.boat)
+      return (
+        (v.waterSpeed ?? Math.abs(v.speed)) < 6 &&
+        g.marine.some(m => close(m, 4.5) || (collision.vehicleGap(m, v) < 0.3 && visible(g, m, p)))
+      );
+    if ((v?.heli && v.alt >= 3) || (v && Math.abs(v.speed) >= 5)) return false;
+    return (
+      (g.officer && close(g.officer, 2.8)) ||
+      g.patrols.some(c => close(c, v ? 7 : 3.8) && (v || c.speed <= 7))
+    );
+  }
+
+  function clearPursuit(g, makeCar) {
+    dispatch(g, 0, makeCar);
+    g.alert = null;
+    g.officer = null;
+    g.air = null;
+    g.marine.length = 0;
+    g.lastImpact = -10;
+    g.dirty = true;
+  }
+
   function patrolTick(g, dt, makeCar) {
-    if (!g.alert) return;
-    supportTick(g, dt);
-    const p = g.player,
-      unit = g.officer,
-      w = g.alert;
+    const w = g.alert,
+      p = g.player;
+    if (!w) return;
+    if (g.patrols.length < w.level || !g.officer) {
+      w.retry = (w.retry ?? 1) - dt;
+      if (w.retry <= 0) {
+        w.retry = 1;
+        dispatch(g, w.level, makeCar, w.origin);
+        if (!g.officer) assignOfficer(g, w.origin);
+      }
+    }
     w.scan -= dt;
-    if (w.scan <= 0) {
+    if (w.scan <= 0 || g.inside) {
       w.scan = 0.2;
       w.seen = policeSee(g, p);
       if (w.seen) w.origin = { x: p.x, z: p.z };
     }
-    const lastSeen = { x: Math.max(-40, w.origin.x), z: w.origin.z };
-    if (unit) {
-      unit.replan -= dt;
-      if (unit.replan <= 0) {
-        unit.route = collision.officerRoute(unit, lastSeen, { solids: env.solids, dist });
-        unit.replan = 1.4;
+    supportTick(g, dt);
+    const target = w.seen ? p : w.origin;
+    const ground = { x: clamp(target.x, -38.6, 417.6), z: clamp(target.z, -213.6, 145.6) };
+    for (const c of g.patrols) {
+      if (c.state === 'blocking') continue;
+      c.state = 'pursuit';
+      const goal = { ...ground };
+      if (w.seen && c.flank && dist(c, ground) > 50) {
+        goal.x += Math.cos(p.h) * 14 * c.flank;
+        goal.z += Math.sin(p.h) * 14 * c.flank;
       }
-      const target = unit.route[0] || lastSeen,
-        gap = dist(unit, target);
-      if (gap < 0.25) unit.route.shift();
-      else {
-        const step = Math.min(gap, dt * 5.7),
-          dx = (target.x - unit.x) / gap,
-          dz = (target.z - unit.z) / gap;
-        collision.move(unit, dx * step, dz * step, 0.32, env.solids);
-        unit.h = Math.atan2(dx, -dz);
-        unit.walk += step * 4;
-      }
+      pursue(g, c, goal, dt);
     }
-    const carDistance = Math.min(...g.patrols.map(c => dist(c, p))),
-      footDistance = unit ? dist(unit, p) : Infinity;
-    const boarding =
-      g.vehicle?.boat &&
-      (g.vehicle.waterSpeed ?? Math.abs(g.vehicle.speed)) < 6 &&
-      g.marine.some(m => dist(m, p) < 4.5);
-    const near =
-      !(g.vehicle?.heli && g.vehicle.alt > 3) &&
-      !g.inside &&
-      w.seen &&
-      (boarding ||
-        footDistance < 2.8 ||
-        (carDistance < 7 && (!g.vehicle || Math.abs(g.vehicle.speed) < 5)));
-    g.alert.stopped = near ? g.alert.stopped + dt : 0;
+    if (g.officer)
+      pursue(
+        g,
+        g.officer,
+        { x: clamp(target.x, -40.6, 419.6), z: clamp(target.z, -215.6, 147.6) },
+        dt
+      );
+    w.stopped = canArrest(g) ? w.stopped + dt : 0;
     w.unseen = w.seen ? 0 : w.unseen + dt;
-    if (g.alert.stopped >= 0.8) {
-      const fine = Math.min(g.money, g.alert.level * 65);
+    if (w.stopped >= 0.8 - 1e-9) {
+      const fine = Math.min(g.money, w.level * 65);
       g.money -= fine;
+      if (g.vehicle?.heli && g.vehicle.alt > 0.05) g.recoverHelicopter(g.vehicle);
       if (g.vehicle) g.vehicle.speed = 0;
       if (g.job) g.endJob();
       g.inside = null;
-      Object.assign(p, { x: 9.5, z: 32, h: 0, car: null, walk: 0 });
+      const release = placement.footSpot(g, { x: 9.5, z: 32 });
+      Object.assign(p, release, { h: 0, car: null, walk: 0 });
       g.busted = { fine };
-      dispatch(g, 0, makeCar);
-      g.alert = null;
-      supportTick(g, 0);
-      g.officer = null;
+      clearPursuit(g, makeCar);
       g.notice = null;
-      g.dirty = true;
-    } else if (w.unseen >= 8) {
+    } else if (w.unseen >= 8 - 1e-9) {
       w.level--;
       w.unseen = 0;
-      dispatch(g, w.level, makeCar);
-      supportTick(g, 0);
-      g.dirty = true;
       if (w.level === 0) {
-        g.alert = null;
-        supportTick(g, 0);
-        g.officer = null;
+        clearPursuit(g, makeCar);
         g.notify('Escaped', 'All wanted stars cleared.');
-      } else g.notify('Wanted level reduced', w.level + ' stars remaining.');
+      } else {
+        dispatch(g, w.level, makeCar);
+        supportTick(g, 0);
+        g.dirty = true;
+        g.notify('Wanted level reduced', w.level + ' stars remaining.');
+      }
     }
   }
 
   // --- Pursuit Save & Restore ---
 
+  const impactDelay = 4;
   function savePursuit(g) {
+    const position = ({ x, z, h }) => ({ x, z, h });
     return {
       busted: g.busted || null,
       pursuit: g.alert
         ? {
             unseen: g.alert.unseen,
+            stopped: g.alert.stopped,
+            cooldown: clamp(impactDelay - (g.time - g.lastImpact), 0, impactDelay),
+            officer: g.officer && position(g.officer),
+            patrols: g.patrols.map(c => ({
+              ...position(c),
+              speed: c.speed,
+              blockTime: c.state === 'blocking' ? c.blockTime : 0,
+              blockHeading: c.blockHeading,
+            })),
             origin: g.alert.origin,
             air: g.air,
             marine: g.marine.map(m => ({ ...m })),
@@ -2149,21 +3351,86 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
     if (s.busted && Number.isFinite(s.busted.fine))
       g.busted = { fine: clamp(s.busted.fine, 0, 390) };
     else if (Number.isInteger(s.alert) && s.alert >= 1 && s.alert <= 6) {
-      reportCrash(g, s.alert >= 2, makeCar);
-      g.alert.level = s.alert;
-      dispatch(g, s.alert, makeCar);
+      const origin = s.pursuit?.origin;
+      const valid = p =>
+        p &&
+        Number.isFinite(p.x) &&
+        Number.isFinite(p.z) &&
+        p.x >= -130 &&
+        p.x <= 420 &&
+        p.z >= -216 &&
+        p.z <= 148;
+      startPursuit(g, s.alert, valid(origin) ? origin : g.player, makeCar);
       const unseen = s.pursuit?.unseen;
       g.alert.unseen = Number.isFinite(unseen) ? clamp(unseen, 0, 8) : 0;
-      if (Number.isFinite(s.pursuit?.origin?.x) && Number.isFinite(s.pursuit?.origin?.z))
-        g.alert.origin = { x: s.pursuit.origin.x, z: s.pursuit.origin.z };
-      g.lastImpact = -10;
+      g.alert.seen = !g.inside && !g.alert.unseen;
+      const stopped = s.pursuit?.stopped;
+      const cooldown = s.pursuit?.cooldown;
+      if (Number.isFinite(cooldown))
+        g.lastImpact = g.time - impactDelay + clamp(cooldown, 0, impactDelay);
+      if (g.alert.seen && Number.isFinite(stopped)) g.alert.stopped = clamp(stopped, 0, 0.8);
+      // Reserve saved responder poses together. Fresh dispatch positions
+      // and respawned civilian traffic must not invalidate legal contact.
+      const restored = new Set();
+      const savedPatrols = Array.isArray(s.pursuit?.patrols) ? s.pursuit.patrols : [];
+      g.patrols.forEach((unit, i) => {
+        const p = savedPatrols[i];
+        if (!valid(p) || !Number.isFinite(p.h)) return;
+        const pose = { x: p.x, z: p.z, h: p.h };
+        if (
+          !collision.clearHull(pose, env.solids) ||
+          [...g.cars, ...restored].some(
+            v => dist(v, pose) < 6 && collision.vehicleGap(v, pose) < -1e-6
+          ) ||
+          (!g.vehicle && !g.inside && collision.hullGap(g.player, pose) < 0.4 - 1e-6)
+        )
+          return;
+        Object.assign(unit, pose);
+        restored.add(unit);
+        unit.speed = Number.isFinite(p.speed) ? clamp(p.speed, 0, 26) : 0;
+        if (unit.state === 'blocking') {
+          if (Number.isFinite(p.blockHeading) && Number.isFinite(p.blockTime) && p.blockTime > 0) {
+            unit.blockHeading = p.blockHeading;
+            unit.blockTime = Math.min(18, p.blockTime);
+            unit.speed = 0;
+          } else unit.state = 'pursuit';
+        }
+      });
+      const officer = s.pursuit?.officer;
+      const free = p =>
+        collision.allowed(p, 0.32, env.solids) &&
+        (g.vehicle || g.inside || dist(g.player, p) >= 0.72 - 1e-6) &&
+        ![...g.cars, ...restored].some(v => collision.hullGap(p, v) < 0.32 - 1e-6);
+      if (valid(officer) && Number.isFinite(officer.h) && free(officer))
+        g.officer = { x: officer.x, z: officer.z, h: officer.h, walk: 0 };
+      else if (g.officer && !free(g.officer)) g.officer = null;
+      const reserved = [...restored];
+      for (const c of g.traffic) {
+        if (restored.has(c)) continue;
+        if (
+          !reserved.some(o => dist(o, c) < 5 && collision.vehicleGap(o, c) < -1e-6) &&
+          (!g.officer || collision.hullGap(g.officer, c) >= 0.32 - 1e-6)
+        )
+          continue;
+        const role = c.state;
+        if (!g.redeployTraffic(c)) g.deferTraffic(c);
+        else if (c.patrol) c.state = role;
+      }
+      if (!g.officer) assignOfficer(g, g.alert.origin);
       const a = s.pursuit?.air;
-      if (s.alert >= 4 && a && [a.x, a.z, a.h, a.alt].every(Number.isFinite))
+      if (s.alert >= 4 && valid(a) && [a.h, a.alt].every(Number.isFinite))
         g.air = { x: a.x, z: a.z, h: a.h, alt: clamp(a.alt, 8, 90), id: 801 };
       if (g.vehicle?.boat && Array.isArray(s.pursuit?.marine)) {
         const marine = s.pursuit.marine
           .slice(0, s.alert >= 5 ? 2 : 1)
-          .filter(m => sea(m) && Number.isFinite(m.h));
+          .filter(m => sea(m) && Number.isFinite(m.h))
+          .map(m => ({ ...m, boat: true }))
+          .filter(
+            (m, i, all) =>
+              !g.cars.some(o => o.boat && collision.vehicleGap(m, o) < -1e-6) &&
+              (!g.harborBoat || collision.vehicleGap(m, g.harborBoat) >= 0) &&
+              (!i || collision.vehicleGap(m, all[0]) >= 0)
+          );
         const firstId = marine[0]?.id === 811 ? 811 : 810;
         g.marine = marine.map(({ x, z, h }, k) => ({
           x,
@@ -2195,6 +3462,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
     <script>
       const PCMissions = (() => {
   const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
+  const placement = typeof PCPlacement !== 'undefined' ? PCPlacement : require('./placement.js');
   const { stops, rooms, film, dist } = env;
 
   // --- Mission & Contract Definitions ---
@@ -2286,10 +3554,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
 
   // --- Mission Lifecycle, Objectives & Progression ---
 
+  function waitAt(g, stop, preferred) {
+    g.sol.state = 'host';
+    g.sol.waitingAt = stop;
+    placement.placePerson(g, g.sol, stop, preferred);
+  }
   function startJob(g, id) {
     if (g.job || !contracts.some(c => c.id === id)) return false;
     g.job = { id, stage: 0, remaining: null };
-    if (id === 'fare') Object.assign(g.sol, { x: stops.hotel.x, z: stops.hotel.z, state: 'host' });
+    if (id === 'fare') waitAt(g, stops.hotel);
     g.dirty = true;
     g.notify('Job accepted', objective(g).label);
     return true;
@@ -2305,7 +3578,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
   function endJob(g) {
     if (g.job?.id === 'fare') {
       const stop = g.job.stage === 2 ? stops.club : stops.hotel;
-      Object.assign(g.sol, { state: 'host', x: stop.x, z: stop.z });
+      waitAt(g, stop);
     }
     g.job = null;
     g.dirty = true;
@@ -2314,8 +3587,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
   function advance(g) {
     const obj = objective(g);
     if (!obj) return false;
-    if (obj.room ? g.room?.id !== obj.room || !g.atHost() : g.inside) return false;
-    if (dist(g.player, obj) > (obj.mode === 'foot' ? 3.5 : 10.5)) return false;
+    if (obj.room ? g.room?.id !== obj.room || !g.atHost() : !g.atStreetObjective(obj)) return false;
     if ((obj.mode === 'foot') !== !g.vehicle) {
       g.notify(obj.mode === 'foot' ? 'Step out of the car' : 'Bring a car to this stop');
       return false;
@@ -2393,6 +3665,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
 
   // --- Mission State Serialization & Restoration ---
 
+  // A cancelled first fare has neither a job nor a completion flag. Keep
+  // Sol's actual waiting position when it differs from the legacy default.
+  function saveHost(g) {
+    const { x, z, state } = g.sol;
+    const stop = g.done.includes('fare') ? stops.club : stops.hotel;
+    if (state !== 'host' || (x === stop.x && z === stop.z)) return;
+    // If an entire stop is full, coordinates alone cannot distinguish a
+    // cancelled replay from a completed fare. Keep the v1 position fields.
+    if (
+      g.sol.waitingAt === stops.hotel &&
+      stop === stops.club &&
+      !placement.nearStop(g.sol, stops.hotel)
+    )
+      return { x, z, stop: 'hotel' };
+    return { x, z };
+  }
+
   function restoreMissions(g, s, carIds) {
     g.done = Array.isArray(s.done)
       ? [...new Set(s.done.filter(id => contracts.some(c => c.id === id)))]
@@ -2400,7 +3689,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
     g.found = Array.isArray(s.found)
       ? [...new Set(s.found.filter(i => Number.isInteger(i) && film[i]))]
       : [];
-    if (g.done.includes('fare')) Object.assign(g.sol, { x: stops.club.x, z: stops.club.z });
     const j = s.job,
       c = contracts.find(c => c.id === j?.id);
     if (
@@ -2416,15 +3704,34 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPolice;
       };
       if (j.id === 'fare') {
         if (j.stage === 1) {
-          g.sol.state = 'riding';
           const carId = Number.isInteger(j.passengerCar) ? carIds[j.passengerCar] : undefined;
-          g.job.passengerCar = carId ?? g.player.car ?? 0;
-        } else Object.assign(g.sol, { x: stops.hotel.x, z: stops.hotel.z });
+          const ride = g.cars[carId];
+          if (ride && !ride.heli && !ride.boat) {
+            g.sol.state = 'riding';
+            g.job.passengerCar = carId;
+          } else {
+            g.job.stage = 0;
+          }
+        }
       }
+    }
+    // A legacy remote fallback still records a displaced host. Regenerate
+    // from the stop instead of treating Sol as fixed on top of a saved hull.
+    // With no lifecycle evidence keep the original fixed-host landing rule.
+    const host = s.fareHost;
+    const completed = g.done.includes('fare'),
+      active = g.job?.id === 'fare';
+    if (
+      g.sol.state === 'host' &&
+      (completed || active || (Number.isFinite(host?.x) && Number.isFinite(host.z)))
+    ) {
+      const replay = placement.nearStop(host, stops.hotel) || host?.stop === 'hotel';
+      waitAt(g, completed && !active && !replay ? stops.club : stops.hotel, host);
     }
   }
 
   return {
+    saveHost,
     contracts,
     startJob,
     objective,
@@ -2443,6 +3750,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
   const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
   const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
 
+  const placement = typeof PCPlacement !== 'undefined' ? PCPlacement : require('./placement.js');
   const { xs, zs, clamp, dist, angle, corner, roadNode, neighbors, lane, signal, stops } = env;
   const displacedDriverRange = 180;
 
@@ -2581,26 +3889,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
   // --- NPC Interactions & Traffic Takeover ---
 
   function redeployTraffic(g, c, carColors) {
-    const origins = xs
-      .flatMap((_, i) => zs.map((_, j) => roadNode(i, j)))
-      .sort((a, b) => dist(b, g.player) - dist(a, g.player));
-    for (const a of origins)
-      for (const b of neighbors(a)) {
-        const l = lane(a, b),
-          pos = { x: a.x + l.rx + l.dx * 24, z: a.z + l.rz + l.dz * 24 };
-        if ([...g.traffic, ...g.cars].some(o => o !== c && dist(o, pos) < 7)) continue;
-        Object.assign(c, pos, {
-          a,
-          b,
-          h: l.h,
-          speed: 0,
-          state: 'road',
-          yielding: false,
-          wait: 0,
-        });
-        if (!c.patrol) c.color = carColors[(carColors.indexOf(c.color) + 1) % carColors.length];
-        return;
-      }
+    const spot = placement.trafficSpot(g, c);
+    if (!spot) return false;
+    Object.assign(c, spot, { speed: 0, state: 'road', yielding: false, wait: 0 });
+    delete c.nav;
+    c.stationary = 0;
+    if (!c.patrol) c.color = carColors[(carColors.indexOf(c.color) + 1) % carColors.length];
+    return true;
   }
 
   function takeTraffic(g, driver, makeCar, carColors) {
@@ -2611,16 +3906,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
       cruiser: !!driver.patrol,
       acquired: true,
     };
+    // Reserve a replacement before changing ownership or displacing anyone.
+    // The temporary owned hull keeps the old lane position excluded.
     g.cars.push(v);
     const spots = [1, -1, 1.6, -1.6].map(n => ({
       x: v.x + n * 2.6 * Math.cos(v.h),
       z: v.z + n * 2.6 * Math.sin(v.h),
     }));
-    const pos = spots.find(
-      p =>
-        collision.allowed(p, 0.4, env.solids) &&
-        !g.traffic.some(o => o !== driver && dist(o, p) < 2.2)
-    ) || { x: g.player.x, z: g.player.z };
+    const pos = spots.find(p => placement.freeFoot(g, p)) || placement.footSpot(g, v);
+    if (!pos || !redeployTraffic(g, driver, carColors)) {
+      g.cars.pop();
+      g.notify('No room to board');
+      return null;
+    }
     let nearest, sidewalk;
     for (let i = 0; i < xs.length - 1; i++)
       for (let j = 0; j < 5; j++)
@@ -2644,9 +3942,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
       wait: 0,
       step: 0,
       protest: { until: g.time + 2, vehicle: v.id },
-      joining: collision.officerRoute(pos, sidewalk, { solids: env.solids, dist }),
+      joining: collision.findRoute(pos, sidewalk, env, 0.34, [...g.traffic, ...g.cars], 1.5),
     });
-    redeployTraffic(g, driver, carColors);
     if (witnessed) g.startPursuit(1, v);
     const shout = driver.bike ? 'Hey! Give me back my bike!' : 'Hey! That’s my car!';
     g.notify(
@@ -2768,7 +4065,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
     }
     const dx = (n.target.x - n.x) / d,
       dz = (n.target.z - n.z) / d;
-    const approaching = g.vehicle;
+    const approaching = g.vehicle?.heli || g.vehicle?.boat ? null : g.vehicle;
     if (approaching && Math.abs(approaching.speed) > 3) {
       const hx = Math.sin(approaching.h) * Math.sign(approaching.speed),
         hz = -Math.cos(approaching.h) * Math.sign(approaching.speed);
@@ -2790,10 +4087,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
     }
     if (n.state === 'cross') {
       const ahead = { x: n.x + dx * 2.2, z: n.z + dz * 2.2 };
-      const moving = c => !c.yielding && Math.abs(c.speed) > 0.5 && dist(c, ahead) < 3.3;
+      const moving = c =>
+        !(c.heli && c.alt >= 3) && !c.yielding && Math.abs(c.speed) > 0.5 && dist(c, ahead) < 3.3;
       if (g.traffic.some(moving) || nearbyCars(ahead, 3.3).some(moving)) return;
     }
-    const v = g.vehicle;
+    const v = approaching;
     if (v && dist(v, n) < 3 && Math.abs(v.speed) > 2) {
       const ex = (n.x - v.x) / Math.max(0.1, dist(n, v)),
         ez = (n.z - v.z) / Math.max(0.1, dist(n, v));
@@ -2810,32 +4108,65 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
         Math.abs(p.x - ahead.x) < 0.58 &&
         Math.abs(p.z - ahead.z) < 0.58
     );
-    const parked = nearbyCars(ahead, 2.55).find(
-      c => Math.abs(c.speed) < 0.5 && dist(c, ahead) < 2.55
-    );
+    const parked =
+      nearbyCars(ahead, 2.55).find(
+        c => !(c.heli && c.alt >= 3) && Math.abs(c.speed) < 0.5 && dist(c, ahead) < 2.55
+      ) ||
+      (n.state === 'cross' && g.traffic.find(c => dist(c, ahead) < 3));
     let side = 0;
     if (avoid || parked) {
       const ob = parked || avoid;
       side = (ob.x - n.x) * dz - (ob.z - n.z) * dx >= 0 ? 1 : -1;
     }
-    n.x += step * (dx - dz * side * 0.85);
-    n.z += step * (dz + dx * side * 0.85);
+    const before = { x: n.x, z: n.z };
+    let mx = step * (dx - dz * side * 0.85),
+      mz = step * (dz + dx * side * 0.85);
+    if (parked && collision.hullGap({ x: n.x + mx, z: n.z + mz }, parked) < 0.4) {
+      mx = -dz * side * step;
+      mz = dx * side * step;
+      if (collision.hullGap({ x: n.x + mx, z: n.z + mz }, parked) < 0.32) {
+        const scale = step / Math.max(0.01, dist(parked, n));
+        mx = (n.x - parked.x) * scale;
+        mz = (n.z - parked.z) * scale;
+      }
+    }
+    const hit = collision.move(n, mx, mz, 0.32, env.solids);
+    if (hit && dist(before, n) < step * 0.25)
+      n.joining = collision.findRoute(n, n.target, env, 0.32, [...g.traffic, ...g.cars], 1.5);
     n.h = Math.atan2(dx, -dz);
-    n.step += step * 4;
+    n.step += dist(n, before) * 4;
   }
 
   function trafficTick(g, c, dt, nearbyCars = () => g.cars) {
     if (c.state === 'blocking') {
       c.blockTime -= dt;
       const turn = angle(c.h, c.blockHeading);
-      c.h += clamp(turn, -dt * 1.6, dt * 1.6);
+      const next = { x: c.x, z: c.z, h: c.h + clamp(turn, -dt * 1.6, dt * 1.6) };
+      const blocks = o => o !== c && dist(next, o) < 5.2 && collision.vehicleGap(next, o) < 0;
+      if (
+        collision.clearHull(next, env.solids) &&
+        !placement.hitsPerson(g, next) &&
+        !nearbyCars(next, 5.2).some(blocks) &&
+        !g.traffic.some(blocks) &&
+        (g.vehicle || collision.hullGap(g.player, next) >= 0.4) &&
+        (!g.officer || collision.hullGap(g.officer, next) >= 0.32)
+      )
+        c.h = next.h;
       c.speed = 0;
       if (c.blockTime <= 0 || !g.alert || (!g.alert.seen && g.alert.unseen > 4)) {
-        c.state = 'road';
-        c.h = lane(c.a, c.b).h;
+        c.state = g.alert ? 'pursuit' : 'road';
+        if (!g.alert) g.redeployTraffic(c);
       }
       return;
     }
+    // Active patrol movement runs once, after the current sighting in patrolTick.
+    if (c.patrol && g.alert) return;
+    // Braking alone cannot stop a car that is cut off inside its stopping
+    // distance. Reject a step that pushes the hull farther into another one.
+    const penetrates = (next, other) =>
+      other !== c &&
+      dist(next, other) < 5.2 &&
+      collision.vehicleGap(next, other) < Math.min(0, collision.vehicleGap(c, other));
     const l = lane(c.a, c.b),
       phase = signal(c.b.x, c.b.z, g.time),
       green = Math.abs(l.dx) > 0.5 ? phase >= 8.4 && phase < 15.4 : phase >= 0.4 && phase < 7.4;
@@ -2845,22 +4176,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
       const candidate = {
         x: u * u * c.start.x + 2 * u * t * c.control.x + t * t * c.end.x,
         z: u * u * c.start.z + 2 * u * t * c.control.z + t * t * c.end.z,
+        bike: c.bike,
+        h: Math.atan2(
+          u * (c.control.x - c.start.x) + t * (c.end.x - c.control.x),
+          -u * (c.control.z - c.start.z) - t * (c.end.z - c.control.z)
+        ),
       };
       const blocksTurn = o =>
         o !== c &&
-        dist(o, candidate) < (o.style != null ? 4.6 : 2.35) &&
-        dist(o, candidate) < dist(o, c);
+        !(o.heli && o.alt >= 3) &&
+        ((dist(o, candidate) < (o.style != null ? 4.6 : 2.75) && dist(o, candidate) < dist(o, c)) ||
+          (o.style != null && penetrates(candidate, o)));
       c.yielding =
         g.traffic.some(blocksTurn) ||
-        nearbyCars(candidate, 4.6).some(blocksTurn) ||
+        nearbyCars(candidate, 5.2).some(blocksTurn) ||
         (!g.vehicle && blocksTurn(g.player)) ||
-        g.people.some(p => p.state === 'cross' && blocksTurn(p));
+        (g.officer && blocksTurn(g.officer)) ||
+        placement.hitsPerson(g, candidate);
       if (c.yielding) return;
       Object.assign(c, candidate);
-      c.h = Math.atan2(
-        u * (c.control.x - c.start.x) + t * (c.end.x - c.control.x),
-        -u * (c.control.z - c.start.z) - t * (c.end.z - c.control.z)
-      );
       c.t = t;
       if (t === 1) {
         c.a = c.b;
@@ -2872,20 +4206,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
     c.h = l.h;
     const stop = { x: c.b.x + l.rx - l.dx * 13, z: c.b.z + l.rz - l.dz * 13 },
       left = (stop.x - c.x) * l.dx + (stop.z - c.z) * l.dz;
-    const responding = c.patrol && g.alert;
-    let speed = responding ? 14 + g.alert.level * 1.4 : c.cruise;
-    if (left < 12 && !green && !responding) speed = Math.min(speed, Math.max(0, left * 1.5));
+    let speed = c.cruise;
+    if (left < 12 && !green) speed = Math.min(speed, Math.max(0, left * 1.5));
+    const laneEnd = { x: c.x + l.dx * 11, z: c.z + l.dz * 11 };
+    const radius = c.bike ? 0.52 : 1.02;
+    const inLane = other => collision.pathHullGap(c, laneEnd, other) < radius + 0.06;
     function slowFor(other) {
-      if (other === c || (other.heli && other.alt > 3)) return;
+      if (other === c || (other.heli && other.alt >= 3)) return;
       const dx = other.x - c.x,
         dz = other.z - c.z,
         along = dx * l.dx + dz * l.dz;
-      if (along > 0 && along < 11 && Math.abs(dx * l.dz - dz * l.dx) < 2.1)
+      const across = Math.abs(dx * l.dz - dz * l.dx);
+      if (
+        along > 0 &&
+        along < 11 &&
+        (across < 2.1 || (other.style != null && across < 3.5 && inLane(other)))
+      )
         speed = Math.min(speed, Math.max(0, (along - 4.9) * 1.7));
     }
     g.traffic.forEach(slowFor);
     nearbyCars(c, 13.1).forEach(slowFor);
     if (!g.vehicle) slowFor(g.player);
+    if (g.officer) slowFor(g.officer);
     if (
       g.people.some(
         p =>
@@ -2898,18 +4240,50 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
       speed = 0;
     c.speed += clamp(speed - c.speed, -14 * dt, 4 * dt);
     const travel = Math.min(Math.max(0, left), dt * c.speed);
-    c.x += l.dx * travel;
-    c.z += l.dz * travel;
+    if (travel > 0) {
+      const next = { x: c.x + l.dx * travel, z: c.z + l.dz * travel, h: c.h, bike: c.bike };
+      const blocked = o => penetrates(next, o);
+      const hitsFoot = (o, r) =>
+        dist(next, o) < 3 && collision.hullGap(o, next) < Math.min(r, collision.hullGap(o, c));
+      if (
+        nearbyCars(next, 5.2).some(blocked) ||
+        g.traffic.some(blocked) ||
+        (!g.vehicle && hitsFoot(g.player, 0.4)) ||
+        placement.hitsPerson(g, next)
+      ) {
+        c.speed = 0;
+        return;
+      }
+      c.x = next.x;
+      c.z = next.z;
+    }
+    c.wait = left < 0.13 ? c.wait + dt : 0;
     if (
       left < 0.13 &&
-      (green || responding) &&
+      green &&
       speed > 1 &&
       !g.traffic.some(o => o !== c && o.state === 'turn' && o.b.x === c.b.x && o.b.z === c.b.z)
     ) {
+      // Share a green phase fairly. Array order otherwise lets later arrivals
+      // take the only available turning slot on successive light cycles.
+      if (
+        g.traffic.some(
+          o =>
+            o !== c &&
+            o.state === 'road' &&
+            o.b.x === c.b.x &&
+            o.b.z === c.b.z &&
+            o.wait > c.wait &&
+            (o.a.x === o.b.x) === (c.a.x === c.b.x) &&
+            o.speed > 0
+        )
+      )
+        return;
       const routes = neighbors(c.b).filter(n => {
         const out = lane(c.b, n),
           exit = { x: c.b.x + out.rx + out.dx * 12, z: c.b.z + out.rz + out.dz * 12 };
         const parked = nearbyCars(exit, 46.1).some(v => {
+          if (v.heli && v.alt >= 3) return false;
           const dx = v.x - exit.x,
             dz = v.z - exit.z,
             ahead = dx * out.dx + dz * out.dz;
@@ -2917,25 +4291,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
             Math.abs(v.speed) < 0.5 &&
             ahead >= 0 &&
             ahead <= 44 &&
-            Math.abs(dx * out.dz - dz * out.dx) < 2.1
+            (Math.abs(dx * out.dz - dz * out.dx) < 2.1 ||
+              collision.pathHullGap(exit, { x: exit.x + out.dx * 44, z: exit.z + out.dz * 44 }, v) <
+                radius + 0.06)
           );
         });
-        const blocksExit = o => o !== c && dist(o, exit) < 6;
+        const blocksExit = o => o !== c && !(o.heli && o.alt >= 3) && dist(o, exit) < 6;
         return !parked && !g.traffic.some(blocksExit) && !nearbyCars(exit, 6).some(blocksExit);
       });
-      const choices = responding ? routes : routes.filter(n => n.i !== c.a.i || n.j !== c.a.j);
+      const choices = routes.filter(n => n.i !== c.a.i || n.j !== c.a.j);
       if (!choices.length) {
         if (!routes.length) return;
         choices.push(routes[0]);
       }
-      const target = responding ? { ...g.alert.origin } : null;
-      if (responding && c.flank && dist(c, target) > 50) {
-        target.x += Math.cos(g.player.h) * 34 * c.flank;
-        target.z += Math.sin(g.player.h) * 34 * c.flank;
-      }
-      const next = responding
-          ? choices.sort((a, b) => dist(a, target) - dist(b, target))[0]
-          : choices[Math.floor(g.r() * choices.length)],
+      const next = choices[Math.floor(g.r() * choices.length)],
         out = lane(c.b, next);
       c.next = next;
       c.start = { x: c.x, z: c.z };
@@ -2947,6 +4316,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCMissions
       c.t = 0;
       c.length = Math.max(12, dist(c.start, c.end) * 1.12);
       c.speed = 5;
+      c.wait = 0;
       c.state = 'turn';
     }
   }
@@ -2971,6 +4341,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       const PC = (() => {
   const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
   const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
+  const placement = typeof PCPlacement !== 'undefined' ? PCPlacement : require('./placement.js');
   const vehicles = typeof PCVehicles !== 'undefined' ? PCVehicles : require('./vehicles.js');
   const police = typeof PCPolice !== 'undefined' ? PCPolice : require('./police.js');
   const missions = typeof PCMissions !== 'undefined' ? PCMissions : require('./missions.js');
@@ -3005,6 +4376,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
 
   const allowed = (p, r) => collision.allowed(p, r, solids);
   const move = (p, dx, dz, r) => collision.move(p, dx, dz, r, solids);
+  function roomFree(id, x, z) {
+    const mall = id === 'mall';
+    return (
+      Math.abs(x) < (mall ? 13.6 : 6.6) &&
+      z > -2.15 &&
+      z < 4.75 &&
+      !(Math.abs(x) > 4 && (!mall || Math.abs(x) < 6.9) && Math.abs(z) < 2.7)
+    );
+  }
   // --- Core Game Simulation ---
 
   class Game {
@@ -3031,31 +4411,74 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       );
       this.player = { x: 3.25, z: 48, h: 0, car: 0, walk: 0 };
       this.traffic = [];
+      this.pendingTraffic = [];
+      this.retryTraffic = 0;
       this.people = [];
       this.carIndex = collision.createVehicleIndex();
       this.alert = null;
       this.lastImpact = -10;
       this.air = null;
       this.marine = [];
-      npc.spawnTraffic(this, car, carColors);
-      npc.spawnPeople(this);
-      this.nextPedestrianId = this.people.length;
       for (const dock of docks)
         this.cars.push({ ...car(this.cars.length, dock.x, dock.z, 0, '#dc80ac'), boat: true });
-      if (save) this.restore(save);
-      if (!this.cars.some(v => v.heli))
+      this.harborBoat = { x: -46, z: 64, h: 0, boat: true, id: 820 };
+      // Reserve the saved fleet before generating any daily traffic or walkers.
+      const carIds = this.restoreFleet(save);
+      const addAircraft = !this.cars.some(v => v.heli);
+      if (addAircraft) {
         this.cars.push({
           ...car(this.cars.length, -24, 49, 0, '#455668'),
           heli: true,
           alt: 0,
           acquired: true,
         });
-      this.harborBoat = this.cars.some(v => v.fromHarbor)
-        ? null
-        : { x: -46, z: 64, h: 0, boat: true, id: 820 };
+        const heli = this.cars.at(-1);
+        if (placement.landingFloor(this, heli, heli.x, heli.z)) this.recoverHelicopter(heli);
+      }
+      npc.spawnTraffic(this, car, carColors);
+      npc.spawnPeople(this);
+      this.nextPedestrianId = this.people.length;
+      if (carIds) this.restoreScene(save, carIds);
+      if (addAircraft) this.validateStart();
     }
     get vehicle() {
       return this.player.car === null ? null : this.cars[this.player.car];
+    }
+    validateStart() {
+      const v = this.vehicle;
+      if (v) {
+        if (v.heli) {
+          if (v.alt < 3 && placement.landingFloor(this, v, v.x, v.z) > v.alt)
+            this.recoverHelicopter(v);
+        } else if (!v.boat) {
+          const spot = placement.roadSpot(this, v, { x: v.x, z: v.z, h: v.h });
+          if (spot) Object.assign(v, spot);
+        }
+        this.syncDriver();
+      } else if (
+        !this.inside &&
+        (!placement.freeFoot(this, this.player) ||
+          (this.officer && dist(this.player, this.officer) < 0.72 - 1e-6))
+      ) {
+        const spot = placement.footSpot(this, this.player);
+        if (spot) Object.assign(this.player, spot);
+      }
+    }
+    syncDriver() {
+      const v = this.vehicle;
+      if (v) Object.assign(this.player, { x: v.x, z: v.z, h: v.h });
+    }
+    startSunset() {
+      if (this.busted || (this.vehicle?.heli && this.vehicle.alt > 0.05)) return false;
+      const car = this.cars[0];
+      const spot = placement.roadSpot(this, car, { x: 139.25, z: 49, h: 0 });
+      if (!spot) return false;
+      if (this.vehicle) this.vehicle.speed = 0;
+      this.inside = null;
+      this.clock = 18.55;
+      Object.assign(car, spot, { speed: 0, steer: 0 });
+      vehicles.enterVehicle(car, this.player);
+      return true;
     }
     notify(title, detail = '') {
       this.notice = { title, detail, until: this.time + 4 };
@@ -3065,6 +4488,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
     }
     objective() {
       return missions.objective(this);
+    }
+    atStreetObjective(o = this.objective()) {
+      return (
+        !!o && !o.room && !this.inside && dist(this.player, o) <= (o.mode === 'foot' ? 3.5 : 10.5)
+      );
+    }
+    prioritizeStreetObjective(o = this.objective()) {
+      // A car-only marker may cover an entire doorway. On foot, keep the
+      // entrance usable unless the nearby street handoff can be performed.
+      return this.atStreetObjective(o) && (o.mode === 'foot' || !this.entrance());
     }
     endJob() {
       missions.endJob(this);
@@ -3087,6 +4520,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
     doorway() {
       if (this.inside) {
         if (!this.atExit()) return false;
+        const exit = placement.footSpot(this, { x: this.room.x, z: this.room.z });
+        if (!exit) return false;
+        Object.assign(this.player, exit);
         this.inside = null;
         this.notify('Back on the street');
       } else {
@@ -3112,11 +4548,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         ...this.marine,
         ...(this.harborBoat ? [this.harborBoat] : []),
       ]
-        .filter(c => dist(this.player, c) < (c.boat ? 8 : 4.8))
+        .filter(
+          c =>
+            !(c.heli && c.alt > 0.05) &&
+            dist(this.player, c) < (c.boat ? 8 : 4.8) &&
+            !buildings.some(b => collision.intersection(this.player, c, b) >= 0)
+        )
         .sort((a, b) => dist(this.player, a) - dist(this.player, b))[0];
     }
     redeployTraffic(c) {
-      npc.redeployTraffic(this, c, carColors);
+      return npc.redeployTraffic(this, c, carColors);
+    }
+    deferTraffic(c) {
+      this.traffic = this.traffic.filter(t => t !== c);
+      this.patrols = this.patrols.filter(t => t !== c);
+      if (!this.pendingTraffic.includes(c)) this.pendingTraffic.push(c);
+      this.retryTraffic = 1;
+    }
+    retryPending(dt) {
+      if (!this.pendingTraffic.length || (this.retryTraffic -= dt) > 0) return;
+      // At most one full placement search per retry. Rotate failed slots.
+      const c = this.pendingTraffic.shift();
+      if (this.redeployTraffic(c)) {
+        this.traffic.push(c);
+        if (c.patrol) this.patrols.unshift(c);
+        this.retryTraffic = 0.1;
+      } else {
+        this.pendingTraffic.push(c);
+        this.retryTraffic = 1;
+      }
     }
     takeTraffic(driver) {
       return npc.takeTraffic(this, driver, car, carColors);
@@ -3126,7 +4586,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
     }
     // --- Vehicle Entry, Exit & Interactions ---
 
-    toggleCar() {
+    toggleCar(allowTakeover = true) {
       const p = this.player,
         v = this.vehicle;
       if (this.inside) return false;
@@ -3136,25 +4596,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       }
       if (v?.boat) {
         const unit = this.nearbyPatrolBoat();
-        if (unit && !v.policeBoat) return this.takePoliceBoat(unit);
+        if (allowTakeover && unit && !v.policeBoat) return this.takePoliceBoat(unit);
         if (v.x < -47) {
           this.notify('Return to shore', 'Bring the boat alongside the beach to disembark.');
           return false;
         }
-        vehicles.disembarkBoat(v, p);
-        this.dirty = true;
-        return true;
       }
       if (v) {
-        v.speed = 0;
         const s = vehicles.findExitSpot(v, {
-          allowed,
+          clearExit: s =>
+            collision.clearPath(v, s, 0.4, solids) &&
+            (!this.officer || dist(s, this.officer) >= 0.72),
           traffic: this.traffic,
           cars: this.cars,
-          dist,
+          marine: this.marine,
+          harborBoat: this.harborBoat,
         });
         if (!s) {
-          this.notify('Find room to open the door');
+          this.notify(v.boat ? 'Find a clear path to shore' : 'Find room to open the door');
           return false;
         }
         vehicles.exitVehicle(v, p, s);
@@ -3168,14 +4627,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       }
       if (c === this.harborBoat || this.marine.includes(c)) return this.takePoliceBoat(c);
       if (this.traffic.includes(c)) c = this.takeTraffic(c);
+      if (!c) return false;
       vehicles.enterVehicle(c, p);
       this.dirty = true;
       return true;
     }
     interact() {
-      const p = this.player,
-        o = this.objective();
-      if (o && dist(p, o) < (o.mode === 'foot' ? 4 : 10.5)) {
+      if (this.atStreetObjective()) {
         this.advance();
         return;
       }
@@ -3226,14 +4684,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       police.patrolTick(this, dt, car);
     }
     pedTick(n, dt, nearbyCars) {
+      const x = n.x,
+        z = n.z;
       npc.pedTick(this, n, dt, nearbyCars);
+      if (x === n.x && z === n.z) return;
+      const hits = v =>
+        Math.abs(v.x - n.x) < 3 && Math.abs(v.z - n.z) < 3 && collision.hullGap(n, v) < 0.32 - 1e-6;
+      if ((nearbyCars ? nearbyCars(n, 3) : this.cars).some(hits) || this.traffic.some(hits)) {
+        n.x = x;
+        n.z = z;
+      }
     }
     trafficTick(c, dt, nearbyCars) {
       npc.trafficTick(this, c, dt, nearbyCars);
     }
     streetTick(dt, nearbyCars = this.carIndex.prepare(this.cars, this.vehicle)) {
+      this.retryPending(dt);
       npc.retireDisplacedDrivers(this);
-      for (const c of this.traffic) this.trafficTick(c, dt, nearbyCars);
+      for (const c of this.traffic) {
+        const x = c.x,
+          z = c.z;
+        this.trafficTick(c, dt, nearbyCars);
+        if (c.patrol && this.alert) continue;
+        // A normal signal cycle takes 16 seconds. Only recycle distant
+        // queues that have failed to move over two complete cycles.
+        c.stationary = c.x === x && c.z === z ? (c.stationary || 0) + dt : 0;
+        if (c.stationary >= 34 && dist(c, this.player) > 100) {
+          c.stationary = 0;
+          this.redeployTraffic(c);
+        }
+      }
       for (const n of this.people) this.pedTick(n, dt, nearbyCars);
     }
     driveContact(v, dx, dz, nearbyCars = this.carIndex.prepare(this.cars, v)) {
@@ -3261,15 +4741,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           len = Math.hypot(dx, dz);
         if (len) {
           const step = (dt * (input.brake ? 5.2 : 3.2)) / len;
-          const mall = p.id === 'mall';
-          const free = (x, z) =>
-            Math.abs(x) < (mall ? 13.6 : 6.6) &&
-            z > -2.15 &&
-            z < 4.75 &&
-            !(Math.abs(x) > 4 && (!mall || Math.abs(x) < 6.9) && Math.abs(z) < 2.7);
-          if (free(p.x + dx * step, p.z)) p.x += dx * step;
-          if (free(p.x, p.z + dz * step)) p.z += dz * step;
-          p.walk += step * len * 4;
+          const old = { x: p.x, z: p.z };
+          if (roomFree(p.id, p.x + dx * step, p.z)) p.x += dx * step;
+          if (roomFree(p.id, p.x, p.z + dz * step)) p.z += dz * step;
+          p.walk += dist(p, old) * 4;
           p.h = Math.atan2(dx, -dz);
         }
         missions.tickTimer(this, dt);
@@ -3284,27 +4759,45 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         turn = vehicles.computeTurn(input, v, clamp);
       if (v?.heli) {
         vehicles.stepHelicopter(v, p, input, forward, turn, dt, {
-          buildings,
-          props,
-          xs,
-          zs,
-          nearbyCars,
-          traffic: this.traffic,
-          dist,
+          clearance: (x, z) => placement.landingFloor(this, v, x, z, nearbyCars({ x, z }, 5.2)),
           clamp,
         });
       } else if (v?.boat) {
-        vehicles.stepBoat(v, p, input, forward, turn, dt, { dist, clamp });
+        vehicles.stepBoat(v, p, input, forward, turn, dt, {
+          dist,
+          clamp,
+          cars: this.cars,
+          harborBoat: this.harborBoat,
+          marine: this.marine,
+        });
       } else if (v) {
-        const old = { x: v.x, z: v.z },
+        const old = { x: v.x, z: v.z, h: v.h, bike: v.bike },
           { dx, dz } = vehicles.stepRoadVehicle(v, input, forward, turn, dt, clamp);
         const impactSpeed = Math.abs(v.speed),
           contact = this.driveContact(v, dx, dz, nearbyCars);
         if (contact?.a && impactSpeed > 7) this.reportCrash();
-        if (collision.checkPedestrianHit(v, old, this.people, dist)) {
-          this.reportCrash(true);
+        const pedestrian = collision.checkPedestrianHit(v, old, this.people);
+        const officer =
+          this.officer &&
+          collision.hullGap(this.officer, v) < Math.min(0.32, collision.hullGap(this.officer, old));
+        // Contact impulses may push the opposite bumper into another hull.
+        // Reject residual penetration while allowing an embedded car to back out.
+        const deeper = o =>
+          o !== v &&
+          Math.abs(o.x - v.x) < 5.2 &&
+          Math.abs(o.z - v.z) < 5.2 &&
+          collision.vehicleGap(v, o) < Math.min(-1e-6, collision.vehicleGap(old, o));
+        if (
+          !collision.clearHull(v, solids) ||
+          pedestrian ||
+          officer ||
+          nearbyCars(v, 5.2).some(deeper) ||
+          this.traffic.some(deeper)
+        ) {
+          if (pedestrian) this.reportCrash(true);
           v.x = old.x;
           v.z = old.z;
+          v.h = old.h;
           v.speed = 0;
         }
         Object.assign(p, { x: v.x, z: v.z, h: v.h });
@@ -3314,8 +4807,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           old = { x: p.x, z: p.z };
         p.h = h;
         move(p, Math.sin(h) * s, -Math.cos(h) * s, 0.4);
-        const blocksStep = c => dist(c, p) < 1.65 && dist(c, p) < dist(c, old);
-        if (nearbyCars(p, 1.65).some(blocksStep) || this.traffic.some(blocksStep))
+        const blocksStep = c => collision.blocksWalk(old, p, c, 0.4);
+        if (
+          nearbyCars(p, 2.75).some(blocksStep) ||
+          this.traffic.some(blocksStep) ||
+          (this.officer && dist(this.officer, p) < Math.min(0.72, dist(this.officer, old)))
+        )
           Object.assign(p, old);
         p.walk += dist(p, old) * 4;
       }
@@ -3368,10 +4865,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           })
         ),
         job: this.job ? { ...this.job } : null,
+        fareHost: missions.saveHost(this),
         ...police.savePursuit(this),
       };
     }
-    restore(s) {
+    recoverHelicopter(v) {
+      // Prefer the original pad. Search outward for a free landing site if
+      // a persistent vehicle or a patrol is occupying it.
+      for (let radius = 0; radius <= 450; radius += 5) {
+        for (let dx = -radius; dx <= radius; dx += 5)
+          for (let dz = -radius; dz <= radius; dz += 5) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== radius) continue;
+            const spot = { x: -24 + dx, z: 49 + dz };
+            // A restored pedestrian on the pad is placed beside the craft
+            // by the final on-foot validation, before play can resume.
+            if (placement.landingFloor(this, v, spot.x, spot.z, this.cars, 0)) continue;
+            Object.assign(v, spot, { h: 0, alt: 0, speed: 0, steer: 0 });
+            if (this.vehicle === v) Object.assign(this.player, spot, { h: 0 });
+            return;
+          }
+      }
+    }
+    restoreFleet(s) {
       if (!s || typeof s !== 'object' || s.v !== 1) return;
       this.money = Number.isFinite(s.money) ? Math.max(0, s.money) : 0;
       if (Number.isFinite(s.clock)) this.clock = ((s.clock % 24) + 24) % 24;
@@ -3382,7 +4897,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       const stockCount = this.cars.length;
       this.cars.forEach((c, i) => {
         const p = savedCars[i];
-        if (c.boat ? sea(p) && Number.isFinite(p.h) : valid(p, 1.4))
+        // A bike or a car parallel to a wall can legally be closer than 1.4 m.
+        if (c.boat ? sea(p) && Number.isFinite(p.h) : valid(p, c.bike ? 0.35 : 0.4))
           Object.assign(c, {
             x: p.x,
             z: p.z,
@@ -3425,7 +4941,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           });
           continue;
         }
-        if (!valid(p, 0.35)) continue;
+        if (p.heli || p.policeBoat || !valid(p, 0.35)) continue;
         carIds[i] = this.cars.length;
         this.cars.push({
           ...car(
@@ -3449,7 +4965,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       const targetCar = validCarIdx && carIdx !== null ? this.cars[carIdx] : null;
       if (
         validCarIdx &&
-        (targetCar?.heli || valid(s.player, 0.4) || (targetCar?.boat && sea(s.player)))
+        (targetCar?.heli ||
+          valid(s.player, targetCar?.bike ? 0.35 : 0.4) ||
+          (targetCar?.boat && sea(s.player)))
       ) {
         const p = s.player;
         if (targetCar) {
@@ -3463,8 +4981,60 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           Object.assign(this.player, { x: p.x, z: p.z, h: p.h, car: null });
         }
       }
+      // Keep valid saved hulls in place. Repair duplicate positions without
+      // dropping an ID, a passenger assignment or the occupied vehicle.
+      const accepted = this.cars.some(c => c.fromHarbor) ? [] : [this.harborBoat];
+      for (const v of [this.vehicle, ...this.cars.filter(c => c !== this.vehicle)]) {
+        if (!v || v.heli) continue;
+        if (
+          (!v.boat && !collision.clearHull(v, solids)) ||
+          accepted.some(o => dist(o, v) < 5.7 && collision.vehicleGap(v, o) < -1e-6)
+        ) {
+          if (v.boat) {
+            search: for (let z = -210; z <= 141; z += 6)
+              for (let x = -45; x >= -130; x -= 6) {
+                if (
+                  this.cars.some(c => c !== v && dist(c, { x, z }) < 5.7) ||
+                  dist(this.harborBoat, { x, z }) < 5.7
+                )
+                  continue;
+                Object.assign(v, { x, z, h: 0 });
+                break search;
+              }
+          } else {
+            const spot = placement.trafficSpot(this, v);
+            if (spot) Object.assign(v, { x: spot.x, z: spot.z, h: spot.h });
+          }
+        }
+        accepted.push(v);
+      }
+      this.syncDriver();
+      // Legacy title-screen starts could abandon a flying helicopter offshore.
+      for (const v of this.cars)
+        if (
+          v.heli &&
+          ((v.alt > 0.05 && v !== this.vehicle) ||
+            (v.alt < 3 && placement.landingFloor(this, v, v.x, v.z) > v.alt))
+        )
+          this.recoverHelicopter(v);
+      return carIds;
+    }
+    restoreScene(s, carIds) {
       for (const c of this.traffic)
-        if (this.cars.some(v => v.acquired && dist(v, c) < 5)) this.redeployTraffic(c);
+        if (
+          (this.cars.some(v => !(v.heli && v.alt >= 3) && dist(v, c) < 4.65) ||
+            (!this.vehicle && collision.hullGap(this.player, c) < 0.4)) &&
+          !this.redeployTraffic(c)
+        )
+          this.deferTraffic(c);
+      missions.restoreMissions(this, s, carIds);
+      // Walking routes restart each day. Fixed mission hosts still constrain
+      // invalid legacy landings, just as they do during live descent.
+      for (const n of this.people)
+        if (n.state === 'walk' && !placement.freeFoot(this, n, 0.32))
+          placement.placePerson(this, n, n);
+      for (const v of this.cars)
+        if (v.heli && v.alt < 3 && placement.hitsPerson(this, v)) this.recoverHelicopter(v);
       if (
         this.player.car === null &&
         rooms.some(r => r.id === s.inside?.id) &&
@@ -3479,12 +5049,37 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
             s.inside.id === 'mall' ? 13.5 : 6.5
           ),
           z: clamp(s.inside.z, -2.1, 4.7),
-          h: 0,
+          h: Number.isFinite(s.inside.h) ? s.inside.h : 0,
           walk: 0,
         };
+        if (!roomFree(this.inside.id, this.inside.x, this.inside.z))
+          Object.assign(this.inside, { x: 0, z: 3.8 });
+        Object.assign(this.player, { x: this.room.x, z: this.room.z });
       }
+      if (!this.vehicle && !this.inside && !placement.freeFoot(this, this.player)) {
+        const safe = placement.footSpot(this, { x: this.player.x, z: this.player.z });
+        if (safe) Object.assign(this.player, safe);
+      }
+      if (this.cars.some(c => c.fromHarbor)) this.harborBoat = null;
       police.restorePursuit(this, s, car);
-      missions.restoreMissions(this, s, carIds);
+
+      if (this.busted) {
+        if (this.job) this.endJob();
+        this.inside = null;
+        if (this.vehicle || !placement.freeFoot(this, this.player)) {
+          if (this.vehicle?.heli && this.vehicle.alt > 0.05) this.recoverHelicopter(this.vehicle);
+          Object.assign(this.player, placement.footSpot(this, { x: 9.5, z: 32 }), {
+            car: null,
+            h: 0,
+          });
+        }
+      }
+      // Pedestrians respawn from their daily routes, not the save. Give
+      // restored vehicles priority over these newly generated positions.
+      for (const n of this.people)
+        if (n.state !== 'riding' && !placement.freeFoot(this, n, 0.32))
+          placement.placePerson(this, n, n);
+      this.syncDriver();
     }
   }
   return {
@@ -3832,10 +5427,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   }
 
   function buildHeadlights(traffic, cars, player, vehicle, dist) {
-    const emitters = [...traffic, ...cars]
-      .filter(c => !c.boat && !c.heli)
-      .sort((a, b) => dist(a, player) - dist(b, player))
-      .slice(0, 4);
+    // Keep the same stable tie order without sorting the full persistent fleet.
+    const emitters = [],
+      ranges = [];
+    for (const vehicles of [traffic, cars])
+      for (const c of vehicles) {
+        if (c.boat || c.heli) continue;
+        const range = dist(c, player);
+        let i = 0;
+        while (i < 4 && ranges[i] <= range) i++;
+        if (i === 4) continue;
+        for (let j = Math.min(3, ranges.length); j > i; j--) {
+          ranges[j] = ranges[j - 1];
+          emitters[j] = emitters[j - 1];
+        }
+        ranges[i] = range;
+        emitters[i] = c;
+      }
     const roadCars = [],
       lamps = [];
     for (let i = 0; i < 4; i++) {
@@ -3872,10 +5480,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     drawBar,
   };
 })();
+if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderLighting;
 
     </script>
     <script>
       const PCRenderCamera = (() => {
+  const { intersection } =
+    typeof PCCollision !== 'undefined' ? PCCollision : require('../collision.js');
   // --- Chase, On-Foot & Title Camera ---
 
   function createCamera({ canvas, buildings, angle }) {
@@ -3988,28 +5599,33 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         _t[1] = v ? 1.9 : 1.38;
         _t[2] = p.z - cx * 4 + sz * side;
         lens = v ? 0.52 + Math.min(0.055, Math.abs(v.speed) * 0.002) : 0.51;
-        // Pull the chase camera forward when its ray would pass through a building.
-        for (let i = 1; i <= 14; i++) {
-          const f = i / 14,
-            x = p.x + (_e[0] - p.x) * f,
-            z = p.z + (_e[2] - p.z) * f;
-          if (
-            buildings.some(
-              b => Math.abs(x - b.x) < b.w / 2 + 0.3 && Math.abs(z - b.z) < b.d / 2 + 0.3
-            )
-          ) {
-            const q = Math.max(0.09, (i - 1) / 14);
-            _e[0] = p.x + (_e[0] - p.x) * q;
-            _e[2] = p.z + (_e[2] - p.z) * q;
-            break;
-          }
-        }
       }
+      // Clip both endpoints of the smoothing step against the current sightline.
+      // Use the last intersection from the camera side, nearest to the player.
+      const exterior = !intro && !game.room;
+      function constrain(position, aim) {
+        const from = { x: position[0], z: position[2] };
+        const height = (v?.alt || 0) + 1.1;
+        let t = 0;
+        for (const b of buildings) {
+          const end = intersection(from, p, b, 0.22);
+          if (end > t && position[1] + end * (height - position[1]) < b.h + 0.25) t = end;
+        }
+        if (!t) return;
+        position[0] += t * (p.x - position[0]);
+        position[2] += t * (p.z - position[2]);
+        // Keep the subject in frame when the wall forces a steep top-down angle.
+        aim[0] += t * (p.x - aim[0]);
+        aim[1] += t * (height - aim[1]);
+        aim[2] += t * (p.z - aim[2]);
+      }
+      if (exterior) constrain(_e, _t);
       const smooth = init ? 1 - Math.exp(-dt * (intro ? 3 : 10)) : 1;
       for (let i = 0; i < 3; i++) {
         eye[i] += (_e[i] - eye[i]) * smooth;
         target[i] += (_t[i] - target[i]) * smooth;
       }
+      if (init && exterior) constrain(eye, target);
       init = true;
       normInto(_forward, target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]);
       // cross(forward, [0, 1, 0]) = [-forward[2], 0, forward[0]]
@@ -4027,14 +5643,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       return _out;
     }
 
-    function visible(x, z, r, max = 370) {
+    // The corner farthest inside a view plane must also be outside for the
+    // whole chunk to be culled. Keep a margin for GPU float rounding.
+    function outside({ min, max }, axis, scale) {
+      let distance = 0;
+      for (let k = 0; k < 3; k++) {
+        const n = _forward[k] + axis[k] * scale;
+        distance += n * ((n > 0 ? max : min)[k] - eye[k]);
+      }
+      return distance < -0.05;
+    }
+
+    function visible(x, z, r, max = 370, bounds) {
       const dx = x - eye[0],
         dz = z - eye[2],
         dp = dx * _forward[0] + dz * _forward[2];
       return (
         dp > -r &&
         dp < max &&
-        Math.abs(dx * _right[0] + dz * _right[2]) < Math.max(0, dp) * lens * aspect + r
+        Math.abs(dx * _right[0] + dz * _right[2]) < Math.max(0, dp) * lens * aspect + r &&
+        (!bounds ||
+          !(
+            outside(bounds, _right, 1 / (lens * aspect)) ||
+            outside(bounds, _right, -1 / (lens * aspect)) ||
+            outside(bounds, _up, 1 / lens) ||
+            outside(bounds, _up, -1 / lens)
+          ))
       );
     }
 
@@ -4050,6 +5684,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
 
   return { createCamera };
 })();
+if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCamera;
 
     </script>
     <script>
@@ -4506,7 +6141,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     for (const d of [-1, 1]) base.ground(-24 + d, 49, 0.36, 2.9, '#f7d4a2', 0.25);
     base.ground(-24, 49, 2, 0.36, '#f7d4a2', 0.25);
     const baseMesh = base.upload(),
-      staticMeshes = [...chunks.values()].map(c => ({ m: c.g.upload(), x: c.x, z: c.z }));
+      staticMeshes = [...chunks.values()].map(c => {
+        // These meshes are already in world coordinates. Measure their actual
+        // extent before upload releases the CPU copy of the vertex array.
+        const data = c.g.data;
+        const min = [Infinity, Infinity, Infinity],
+          max = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < data.length; i += 9)
+          for (let k = 0; k < 3; k++) {
+            min[k] = Math.min(min[k], data[i + k]);
+            max[k] = Math.max(max[k], data[i + k]);
+          }
+        return { m: c.g.upload(), x: c.x, z: c.z, bounds: { min, max } };
+      });
 
     function signalMesh(ns, ew) {
       const g = new Geo();
@@ -5000,7 +6647,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     draw(baseMesh);
     for (let i = 0; i < staticMeshes.length; i++) {
       const c = staticMeshes[i];
-      if (cam.visible(c.x, c.z, 69, 430)) draw(c.m);
+      if (cam.visible(c.x, c.z, 69, 430, c.bounds)) draw(c.m);
     }
 
     function drawVehicle(c) {
@@ -5240,7 +6887,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   }
 
   stick.onpointerdown = e => {
-    if (stickPointer !== null) return;
+    if (stickPointer !== null || !isPlaying() || getDialog() || isBusted()) return;
     e.preventDefault();
     stickPointer = e.pointerId;
     stick.setPointerCapture(e.pointerId);
@@ -5257,6 +6904,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   document.querySelectorAll('[data-hold]').forEach(button => {
     const key = button.dataset.hold;
     button.onpointerdown = e => {
+      if (!isPlaying() || getDialog() || isBusted()) return;
       e.preventDefault();
       button.setPointerCapture(e.pointerId);
       held.set(e.pointerId, key);
@@ -5297,13 +6945,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     if (id != null && world.hasPointerCapture(id)) world.releasePointerCapture(id);
   }
 
-  function clear() {
+  function clearPointers() {
     endDrag();
     centerStick();
     held.clear();
-    pressed.clear();
     for (const key of Object.keys(touchInput)) delete touchInput[key];
   }
+
+  function clear() {
+    clearPointers();
+    pressed.clear();
+  }
+
+  // Captured touches may survive rotation at the old controls' coordinates.
+  const orientation = matchMedia('(orientation: landscape)');
+  orientation.addEventListener('change', clearPointers);
+  document.addEventListener('fullscreenchange', clearPointers);
 
   world.onpointerdown = e => {
     if (drag || !isPlaying() || getDialog() || isBusted() || e.button !== 0) return;
@@ -5365,7 +7022,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     }
     if (!dialog && actions[e.code]) {
       e.preventDefault();
-      if (!pressed.has(e.code))
+      if (!e.repeat && !pressed.has(e.code))
         pressed.set(e.code, e.code === 'Space' && getVehicle()?.heli ? 'rise' : actions[e.code]);
     }
   });
@@ -5425,46 +7082,73 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     return !!s && typeof s === 'object' && !Array.isArray(s) && s.v === 1;
   }
 
-  function createSaveManager({ getGame, getMode, initialSave }) {
-    let storageOK = true,
-      lastSave = initialSave;
+  function createSaveManager({ getGame, getMode, getLook, loaded, onWarning }) {
+    let lastSave = loaded.raw;
+    let protectedSave = lastSave !== null && !isValidSave(loaded.data);
+    let backupKey;
+    let warning = '';
+    const conflict = 'Progress not saved. Save changed in another tab. Reload to continue.';
+    const unreadable = 'Progress not saved. Unreadable or unsupported save. See Pause.';
+    function warn(message) {
+      if (warning === message) return !message;
+      warning = message;
+      onWarning(message);
+      return !message;
+    }
+    if (protectedSave) warn(unreadable);
 
-    function save() {
+    function save(archive = false) {
       if (getMode() === 'title') return;
       const game = getGame();
       try {
-        if (localStorage.getItem(STORAGE_KEY) !== lastSave) {
-          if (storageOK)
-            game.notify(
-              'Saving unavailable',
-              'The save changed in another tab. Reload to continue.'
-            );
-          storageOK = false;
-          return;
+        if (localStorage.getItem(STORAGE_KEY) !== lastSave) return warn(conflict);
+        if (protectedSave) {
+          // Only the explicit pause action may replace an unknown record.
+          if (archive !== true) return warn(unreadable);
+          // If the final write failed, reuse the verified copy on retry.
+          if (!backupKey || localStorage.getItem(backupKey) !== lastSave) {
+            const key = STORAGE_KEY + '-backup-' + Date.now();
+            if (localStorage.getItem(key) !== null) return warn(unreadable);
+            localStorage.setItem(key, lastSave);
+            if (localStorage.getItem(key) !== lastSave) return warn(unreadable);
+            backupKey = key;
+          }
         }
-        const nextSave = JSON.stringify(game.save());
+        const data = game.save();
+        if (!game.vehicle && !game.busted) data.look = getLook?.();
+        const nextSave = JSON.stringify(data);
+        if (localStorage.getItem(STORAGE_KEY) !== lastSave) return warn(conflict);
         localStorage.setItem(STORAGE_KEY, nextSave);
         lastSave = nextSave;
         game.dirty = false;
-        storageOK = true;
+        protectedSave = false;
+        return warn('');
       } catch {
-        if (storageOK) game.notify('Saving unavailable', 'This browser is blocking local storage.');
-        storageOK = false;
+        return warn('Progress not saved. Check browser storage and available space.');
       }
     }
+
+    window.addEventListener('storage', event => {
+      if ((event.key === STORAGE_KEY || event.key === null) && event.newValue !== lastSave)
+        warn(conflict);
+    });
 
     function resetOnFoot(saved) {
       const game = getGame();
-      if (!isValidSave(saved) || (game.vehicle && !game.toggleCar())) {
+      if (!isValidSave(saved)) {
         if (game.vehicle) game.vehicle.speed = 0;
         Object.assign(game.player, { car: null, x: -38, z: 48, h: 0 });
       }
+      return !game.vehicle || game.toggleCar(false);
     }
 
     return {
-      save,
+      save: () => save(),
+      archive: () => protectedSave && save(true),
+      canArchive: () => protectedSave && warning !== conflict,
+      warning: () => warning,
       resetOnFoot,
-      isStorageAvailable: () => storageOK,
+      isStorageAvailable: () => !warning,
     };
   }
 
@@ -5492,6 +7176,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       note = 0;
     const sirens = new Map();
     let rotor;
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) {
+      $('sound').disabled = true;
+      $('sound').title = $('soundText').textContent = 'Audio unavailable';
+      $('sound').setAttribute('aria-label', 'Audio unavailable');
+    }
 
     function setSoundLabel() {
       $('soundText').textContent = audioOn ? 'Audio on' : 'Audio off';
@@ -5499,10 +7189,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     }
 
     function toggle() {
+      if (!Context) return;
       const game = getGame();
       try {
         if (!audioCtx) {
-          audioCtx = new AudioContext();
+          audioCtx = new Context();
           master = audioCtx.createGain();
           master.gain.value = 0.18;
           master.connect(audioCtx.destination);
@@ -5608,7 +7299,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
           old.depth.disconnect();
         };
       }
-      const moving = mode === 'play' && !dialog && v && Math.abs(v.speed) > 0.2;
+      const running = mode === 'play' && !dialog && !game.busted && v;
+      const moving = running && Math.abs(v.speed) > 0.2;
       const waveform = v?.boat ? 'sine' : v?.bike ? 'sawtooth' : 'triangle';
       if (engine.type !== waveform) engine.type = waveform;
       engine.frequency.setTargetAtTime(
@@ -5616,7 +7308,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         now,
         0.12
       );
-      engineGain.gain.setTargetAtTime(moving ? 0.23 : v && !dialog ? 0.1 : 0, now, 0.3);
+      engineGain.gain.setTargetAtTime(moving ? 0.23 : running ? 0.1 : 0, now, 0.3);
       if (now < nextNote) return;
       const seq = [57, 64, 69, 72, 55, 62, 67, 71, 53, 60, 65, 69, 52, 59, 64, 67],
         pitch = seq[note++ % 16];
@@ -5640,6 +7332,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     return {
       toggle,
       tick,
+      setHidden(hidden) {
+        // Hidden tabs can stop scheduling frames before the next audio tick.
+        if (master) master.gain.value = hidden ? 0 : 0.18;
+      },
       isInitialized: () => !!audioCtx,
     };
   }
@@ -5953,6 +7649,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       });
       resize.observe(map);
       redraw();
+      return () => resize.disconnect();
     }
 
     return {
@@ -5979,6 +7676,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     setDialog,
     setSaved,
     setLook,
+    getLook,
     getWaypoint,
     setWaypoint,
     getInput,
@@ -5991,9 +7689,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     const panel = $('panel'),
       body = $('panelBody');
     let opener = null;
+    let closeMap = null;
+
+    function releaseMap() {
+      if (!closeMap) return;
+      closeMap();
+      closeMap = null;
+      body.replaceChildren();
+    }
 
     function close() {
       if (!getDialog()) return;
+      releaseMap();
       setDialog('');
       $('veil').hidden = true;
       getInput().clear();
@@ -6010,6 +7717,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         return;
       }
       if (!dialog) opener = document.activeElement;
+      releaseMap();
       getInput().clear();
       if (getMode() === 'play') saveManager.save();
       setDialog(which);
@@ -6104,8 +7812,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
           '<p class="panelnote">' +
           (saveManager.isStorageAvailable()
             ? 'Progress saved on this device.'
-            : 'Saving is unavailable in this browser.') +
-          '</p><div class="dialogactions"><button class="major" data-ui="resume">Resume game</button><button class="ghost" data-ui="help">Controls</button><button class="ghost" data-ui="map">City map</button><button class="ghost" data-ui="title">Title screen</button></div>';
+            : 'Saving is unavailable. ' + saveManager.warning()) +
+          '</p>' +
+          (saveManager.canArchive()
+            ? '<p>Keep a backup of the original browser data before replacing it with this game.</p><button class="ghost" data-ui="archive">Back up original and save this game</button>'
+            : '') +
+          '<div class="dialogactions"><button class="major" data-ui="resume">Resume game</button><button class="ghost" data-ui="help">Controls</button><button class="ghost" data-ui="map">City map</button><button class="ghost" data-ui="title">Title screen</button></div>';
       }
       if (which === 'jobs') {
         const active = game.job;
@@ -6163,7 +7875,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       if (which === 'map') {
         body.innerHTML =
           '<canvas id="mapFull" width="800" height="760" aria-label="City map. Click or tap a location to place a waypoint."></canvas><div class="legend"><span><i>▲</i> You</span><span><b>◆</b> Objective</span><span><em>●</em> Waypoint</span><span>▰ Parked vehicle · Pink square: entrance</span></div><p class="panelnote">Drag to pan. Scroll or pinch to zoom. Tap to set a waypoint.</p><div class="maptools"><button class="ghost" id="zoomOut" aria-label="Zoom out">−</button><button class="ghost" id="fitMap">Fit city</button><button class="ghost" id="locatePlayer">Show me</button><button class="ghost" id="zoomIn" aria-label="Zoom in">+</button></div><div class="dialogactions"><button class="ghost" data-ui="clear">Clear waypoint</button><button class="major" data-ui="resume">Back to game</button></div>';
-        map.openCityMap($('mapFull'));
+        closeMap = map.openCityMap($('mapFull'));
         const btn = document.createElement('button');
         btn.className = 'ghost';
         btn.dataset.ui = 'garageRoute';
@@ -6194,6 +7906,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         return;
       }
       switch (b.dataset.ui) {
+        case 'archive':
+          if (saveManager.archive()) close();
+          else {
+            body.querySelector('.panelnote').textContent = saveManager.warning();
+            b.disabled = !saveManager.canArchive();
+          }
+          break;
         case 'handoff':
           game.advance();
           saveManager.save();
@@ -6228,7 +7947,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
           setMode('title');
           document.body.classList.remove('live');
           $('begin').innerHTML = 'Continue game <span>▶</span>';
-          setSaved(game.save());
+          setSaved({ ...game.save(), look: getLook() });
           $('titlePlace').textContent = district(game.cars[0]);
           getRenderer().reset();
           break;
@@ -6305,7 +8024,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         hud.arrest.hidden = arrestHidden;
         if (!arrestHidden) $('release').focus({ preventScroll: true });
       }
+      setText(hud.money, '$' + game.money);
       if (game.busted) {
+        hud.alertState.hidden = prevAlertHidden = true;
         setText(hud.arrestInfo, 'Police caught you. Fine: $' + game.busted.fine + '.');
         return;
       }
@@ -6324,7 +8045,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         hud.time,
         String(hh).padStart(2, '0') + ':' + String(Math.floor((t - hh) * 60)).padStart(2, '0')
       );
-      setText(hud.money, '$' + game.money);
       const alertHidden = !game.alert;
       if (alertHidden !== prevAlertHidden) {
         prevAlertHidden = alertHidden;
@@ -6372,15 +8092,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         use = isCoarse ? 'Use' : 'E',
         entry = isCoarse ? 'Board' : 'F';
       let prompt = '';
-      if (o && dd < (o.mode === 'foot' ? 4 : 11) && o.mode !== 'gate') {
+      const streetAction = game.prioritizeStreetObjective(o) && o.mode !== 'gate';
+      const nearby = !v && !game.room ? game.nearestCar() : null;
+      const launch = v?.boat && !v.policeBoat ? game.nearbyPatrolBoat() : null;
+      if (streetAction) {
         prompt =
           o.mode === 'foot' && v
             ? 'Step out to ' + o.action.toLowerCase()
             : o.mode === 'boat' && !v?.boat
               ? 'Bring a speedboat'
-              : o.mode === 'car' && !v
+              : o.mode === 'car' && (!v || v.boat || v.heli)
                 ? 'Bring a car to this stop'
-                : v && Math.abs(v.speed) > 1.7
+                : v && Math.abs(v.speed) > (v.boat ? 2 : 1.7)
                   ? 'Stop at the marker'
                   : '<kbd>' + use + '</kbd> ' + o.action;
       } else if (v && !v.boat && !v.heli && PC.dist(p, PC.garage) <= 10.5)
@@ -6394,19 +8117,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
           ? '<kbd>' + use + '</kbd> Collect film roll'
           : npc
             ? '<kbd>' + use + '</kbd> Talk to ' + npc.name
-            : game.nearestCar()
+            : nearby
               ? '<kbd>' +
                 entry +
                 '</kbd> ' +
-                (game.nearestCar().a
-                  ? 'Take NPC ' + (game.nearestCar().bike ? 'motorcycle' : 'car')
-                  : 'Board vehicle')
+                (nearby.a ? 'Take NPC ' + (nearby.bike ? 'motorcycle' : 'car') : 'Board vehicle')
               : '';
       }
-      setText(
-        hud.touchBoard,
-        v?.boat && !v.policeBoat && game.nearbyPatrolBoat() ? 'Take boat' : v ? 'Exit' : 'Board'
-      );
+      setText(hud.touchBoard, launch ? 'Take boat' : v ? 'Exit' : 'Board');
       const lightsHidden = !v || v.boat || v.heli;
       if (lightsHidden !== prevLightsHidden) {
         prevLightsHidden = lightsHidden;
@@ -6438,11 +8156,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
             ? 'Space · Climb &nbsp; C · Descend'
             : 'Space · Take off &nbsp; F · Exit';
       }
-      if ((!v || (v.boat && !v.policeBoat)) && game.nearbyPatrolBoat())
+      if (!streetAction && (launch || (nearby?.boat && nearby === game.nearbyPatrolBoat())))
         prompt = '<kbd>' + entry + '</kbd> Take police launch';
-      if (!v && game.nearestCar()?.heli) prompt = '<kbd>' + entry + '</kbd> Board helicopter';
+      if (!streetAction && nearby?.heli) prompt = '<kbd>' + entry + '</kbd> Board helicopter';
       const r = game.room || game.entrance();
-      if (r) {
+      if (r && !streetAction) {
         if (game.room) {
           setText(hud.district, r.label);
           setText(hud.roadName, r.label.toUpperCase());
@@ -6581,7 +8299,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   const saveManager = PCSave.createSaveManager({
     getGame: () => game,
     getMode: () => mode,
-    initialSave: loaded.raw,
+    getLook: () => look,
+    loaded,
+    onWarning: text => {
+      $('saveWarning').textContent = text;
+      if (dialog === 'pause' && text) {
+        const note = $('panelBody').querySelector('.panelnote');
+        if (note) note.textContent = 'Saving is unavailable. ' + text;
+        if (!saveManager.canArchive()) $('panelBody').querySelector('[data-ui=archive]')?.remove();
+      }
+    },
   });
 
   const audio = PCAudio.createAudio({
@@ -6592,6 +8319,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     dist: PC.dist,
   });
   $('sound').onclick = audio.toggle;
+  document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
 
   const map = PCMap.createMap({
     $,
@@ -6621,6 +8349,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
     setLook: v => {
       look = v;
     },
+    getLook: () => look,
     getWaypoint: () => waypoint,
     setWaypoint: v => {
       waypoint = v;
@@ -6637,11 +8366,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
 
   // --- Start Controls ---
 
-  function start() {
+  function start(heading = game.player.h) {
+    game.validateStart();
     if (!audio.isInitialized()) audio.toggle();
     mode = 'play';
     document.body.classList.add('live');
-    look = game.player.h;
+    look = heading;
     renderer.reset();
     last = performance.now();
     game.notify(
@@ -6655,20 +8385,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
   }
 
   $('skylineStart').onclick = () => {
-    const car = game.cars[0];
-    game.inside = null;
-    game.clock = 18.55;
-    Object.assign(car, { x: 139.25, z: 49, h: 0, speed: 0, steer: 0 });
-    Object.assign(game.player, { x: car.x, z: car.z, h: 0, car: car.id });
+    if (game.busted || (game.vehicle?.heli && game.vehicle.alt > 0.05)) {
+      start();
+      if (!game.busted) game.notify('Land before exiting', 'Hold C over clear ground.');
+      return;
+    }
+    const ready = game.startSunset();
     start();
-    game.notify('Sunset drive', 'Skyline Heights');
+    if (ready) game.notify('Sunset drive', 'Skyline Heights');
   };
 
-  $('begin').onclick = start;
+  $('begin').onclick = () =>
+    start(!game.vehicle && Number.isFinite(saved?.look) ? saved.look : game.player.h);
 
   $('walkStart').onclick = () => {
-    saveManager.resetOnFoot(saved);
+    const ready = saveManager.resetOnFoot(saved);
+    const failure = game.notice;
     start();
+    if (!ready) {
+      game.notice = failure;
+      return;
+    }
     game.notify(
       'On foot',
       matchMedia('(any-pointer:coarse)').matches
@@ -6716,7 +8453,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       }
     }
     if (cmd === 'act') {
-      if (game.room && game.atHost()) ui.show('talk');
+      if (game.prioritizeStreetObjective()) game.interact();
+      else if (game.room && game.atHost()) ui.show('talk');
       else if (game.room || game.entrance()) {
         if (game.doorway()) {
           renderer.reset();
@@ -6744,14 +8482,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
       look += delta;
     },
     onBlurPause: () => {
-      if (mode === 'play' && !dialog) ui.show('pause');
+      if (mode === 'play' && !dialog && !game.busted) ui.show('pause');
     },
     onHiddenPause: () => {
       saveManager.save();
-      if (mode === 'play' && !dialog) ui.show('pause');
+      if (mode === 'play' && !dialog && !game.busted) ui.show('pause');
     },
   });
   window.addEventListener('pagehide', saveManager.save);
+  window.addEventListener('resize', () => {
+    // The frame loop skips drawing behind dialogs. Reproject without advancing play.
+    if (dialog && !graphicsLost && world.clientWidth && world.clientHeight)
+      renderer.render(game, mode, 0, look);
+  });
 
   // --- Main Simulation & Render Loop ---
 
@@ -6767,7 +8510,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PC;
         if (mode === 'play') {
           if (!game.vehicle) look += input.lookTurn() * fixed * 1.8;
           game.tick(fixed, state, look);
-        } else {
+        } else if (!game.alert) {
           game.streetTick(fixed);
           game.time += fixed;
         }

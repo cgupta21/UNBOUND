@@ -451,7 +451,19 @@ const PCRenderEnv = (() => {
     for (const d of [-1, 1]) base.ground(-24 + d, 49, 0.36, 2.9, '#f7d4a2', 0.25);
     base.ground(-24, 49, 2, 0.36, '#f7d4a2', 0.25);
     const baseMesh = base.upload(),
-      staticMeshes = [...chunks.values()].map(c => ({ m: c.g.upload(), x: c.x, z: c.z }));
+      staticMeshes = [...chunks.values()].map(c => {
+        // These meshes are already in world coordinates. Measure their actual
+        // extent before upload releases the CPU copy of the vertex array.
+        const data = c.g.data;
+        const min = [Infinity, Infinity, Infinity],
+          max = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < data.length; i += 9)
+          for (let k = 0; k < 3; k++) {
+            min[k] = Math.min(min[k], data[i + k]);
+            max[k] = Math.max(max[k], data[i + k]);
+          }
+        return { m: c.g.upload(), x: c.x, z: c.z, bounds: { min, max } };
+      });
 
     function signalMesh(ns, ew) {
       const g = new Geo();

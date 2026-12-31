@@ -12,10 +12,10 @@ const assert = require('node:assert/strict');
   });
   try {
     for (const [kind, x, z] of [
-      ['car', 3.25, 48],
+      ['car', 1.15, 48],
       ['bike', 7.7, 48],
       ['boat', -38, 44],
-      ['heli', -24, 49],
+      ['heli', -26.1, 49],
     ]) {
       const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
       const errors = [];

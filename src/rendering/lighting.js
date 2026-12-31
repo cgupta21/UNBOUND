@@ -6,10 +6,23 @@ const PCRenderLighting = (() => {
   }
 
   function buildHeadlights(traffic, cars, player, vehicle, dist) {
-    const emitters = [...traffic, ...cars]
-      .filter(c => !c.boat && !c.heli)
-      .sort((a, b) => dist(a, player) - dist(b, player))
-      .slice(0, 4);
+    // Keep the same stable tie order without sorting the full persistent fleet.
+    const emitters = [],
+      ranges = [];
+    for (const vehicles of [traffic, cars])
+      for (const c of vehicles) {
+        if (c.boat || c.heli) continue;
+        const range = dist(c, player);
+        let i = 0;
+        while (i < 4 && ranges[i] <= range) i++;
+        if (i === 4) continue;
+        for (let j = Math.min(3, ranges.length); j > i; j--) {
+          ranges[j] = ranges[j - 1];
+          emitters[j] = emitters[j - 1];
+        }
+        ranges[i] = range;
+        emitters[i] = c;
+      }
     const roadCars = [],
       lamps = [];
     for (let i = 0; i < 4; i++) {
@@ -46,3 +59,4 @@ const PCRenderLighting = (() => {
     drawBar,
   };
 })();
+if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderLighting;

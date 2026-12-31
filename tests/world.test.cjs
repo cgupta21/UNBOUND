@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const PC = require('../src/world.js');
+const { vehicleGap, hullGap } = require('../src/collision.js');
 const game = () => new PC.Game();
 function run(g, seconds, input = {}) {
   for (let i = 0; i < Math.round(seconds * 30); i++) g.tick(1 / 30, input, 0);
@@ -411,6 +412,206 @@ test('driving out of sight drops stars one at a time and releases responding uni
   assert.ok(!g.busted);
   assert.equal(g.notice.title, 'Escaped');
 });
+test('taking the roaming patrol dispatches a local replacement, even on the first star', () => {
+  const g = game();
+  g.toggleCar();
+  place(g, { x: g.patrol.x - 2, z: g.patrol.z });
+  assert.ok(g.toggleCar());
+  assert.ok(g.vehicle.cruiser);
+  assert.equal(g.alert.level, 1);
+  assert.equal(g.patrols.length, 1);
+  const gap = PC.dist(g.patrol, g.player);
+  assert.ok(gap > 48 && gap < 95);
+  assert.ok(g.traffic.every(c => c === g.patrol || PC.dist(c, g.patrol) >= 12));
+  run(g, 2, { up: true });
+  assert.ok(PC.dist(g.patrol, g.player) < gap - 5);
+  assert.ok(g.alert.seen);
+});
+
+test('a yielding cruiser breaks out of its turn and catches a moving pedestrian, car or bike', () => {
+  for (const id of [null, 0, 5]) {
+    const g = game();
+    g.player.car = id;
+    place(g, { x: 139.25, z: 48 });
+    Object.assign(g.patrol, { x: 139.25, z: 80, h: 0, state: 'turn', yielding: true, speed: 0 });
+    g.startPursuit(1, g.player);
+    Object.assign(g.officer, { x: 150, z: 90 });
+    run(g, 1.5, { up: true });
+    assert.equal(g.patrol.state, 'pursuit');
+    assert.equal(g.patrol.yielding, false);
+    assert.ok(g.player.z < 44);
+    run(g, 1.5);
+    assert.ok(PC.dist(g.player, g.patrol) < 20);
+    assert.ok(PC.dist(g.player, g.officer) > 20);
+    run(g, 3);
+    assert.ok(g.busted);
+    assert.equal(g.patrol.state, 'road');
+    assert.equal(g.patrol.nav, undefined);
+    const released = { ...g.patrol };
+    g.busted = null;
+    run(g, 1);
+    assert.ok(PC.dist(g.patrol, released) > 1);
+  }
+});
+
+test('a cruiser closes the final gap against a continuous sprint without driving over the player', () => {
+  for (const rate of [30, 120]) {
+    const g = game();
+    g.toggleCar();
+    Object.assign(g.player, { x: -30, z: 115, h: 0 });
+    g.reportCrash();
+    let close = false;
+    for (let i = 0; i < rate * 12 && g.alert; i++) {
+      const range = PC.dist(g.player, g.patrol);
+      assert.ok(range >= 2.72);
+      if (g.alert.stopped > 0) {
+        close = true;
+        assert.ok(range < 3.8 && PC.dist(g.player, g.officer) > 10);
+      }
+      g.tick(1 / rate, { up: true, brake: true }, 0);
+    }
+    assert.ok(close && g.busted);
+  }
+});
+
+test('cruisers detour around parked cars including contact at the start of a replan', () => {
+  for (const gap of [15, 4.64]) {
+    const g = game();
+    g.startPursuit(1, g.player);
+    Object.assign(g.patrol, { x: 3.25, z: 12, h: Math.PI });
+    Object.assign(g.officer, { x: 130, z: -30 });
+    const parked = g.cars[1];
+    Object.assign(parked, { x: 3.25, z: 12 + gap });
+    let lateral = 0;
+    for (let i = 0; i < 300 && g.alert; i++) {
+      lateral = Math.max(lateral, Math.abs(g.patrol.x - parked.x));
+      assert.ok(PC.dist(g.patrol, parked) >= 4.64 - 1e-8);
+      assert.ok(PC.allowed(g.patrol, 2.32));
+      g.tick(1 / 30);
+    }
+    assert.ok(lateral > 4.5);
+    assert.ok(g.busted);
+  }
+});
+
+test('officer rounds the hotel and parked traffic to reacquire and catch a hidden pedestrian', () => {
+  const g = game();
+  g.toggleCar();
+  place(g, PC.stops.hotel);
+  g.startPursuit(1, g.player);
+  Object.assign(g.patrol, { x: 290, z: 22 });
+  Object.assign(g.officer, { x: 48, z: 31 });
+  Object.assign(g.cars[1], { x: 9.5, z: 40 });
+  let lost = false,
+    found = false;
+  for (let i = 0; i < 400 && g.alert; i++) {
+    assert.ok(PC.allowed(g.officer, 0.32));
+    assert.ok(hullGap(g.officer, g.cars[1]) >= 0.32 - 1e-6);
+    if (!g.alert.seen) lost = true;
+    if (lost && g.alert.seen) found = true;
+    g.patrolTick(1 / 30);
+  }
+  assert.ok(found);
+  assert.ok(g.busted);
+});
+
+test('an arrest needs uninterrupted close contact, local sight and a slow target', () => {
+  const g = game();
+  g.money = 170;
+  g.startJob('fare');
+  g.reportCrash();
+  Object.assign(g.officer, { x: g.player.x, z: g.player.z + 2.7 });
+  g.vehicle.speed = -7;
+  for (let i = 0; i < 30; i++) g.patrolTick(1 / 30);
+  assert.equal(g.alert.stopped, 0);
+  g.vehicle.speed = 0;
+  for (let i = 0; i < 20; i++) g.patrolTick(1 / 30);
+  assert.ok(g.alert.stopped > 0.6);
+  g.vehicle.speed = 5;
+  g.patrolTick(1 / 30);
+  assert.equal(g.alert.stopped, 0);
+  g.vehicle.speed = 0;
+  for (let i = 0; i < 23; i++) g.patrolTick(1 / 30);
+  assert.ok(!g.busted);
+  g.patrolTick(1 / 30);
+  assert.equal(g.busted.fine, 65);
+  run(g, 1);
+  assert.equal(g.money, 105);
+  assert.equal(g.job, null);
+  assert.equal(g.officer, null);
+  assert.equal(g.player.car, null);
+  // The default release marker is also Sol's pickup point.
+  assert.equal(PC.dist(g.player, { x: 9.5, z: 32 }), 1);
+  assert.ok(PC.dist(g.player, g.sol) >= 0.75);
+  g.busted = null;
+  g.reportCrash();
+  assert.equal(g.alert.level, 1);
+  assert.equal(g.alert.stopped, 0);
+});
+
+test('a sighting by a second unit cannot authorize an arrest through the hotel corner', () => {
+  const g = game();
+  place(g, { x: 14, z: 19.8 });
+  g.startPursuit(1, g.player);
+  Object.assign(g.patrol, { x: 18.5, z: 15.5 });
+  Object.assign(g.officer, { x: 4, z: 20 });
+  g.patrolTick(1 / 120);
+  assert.ok(g.alert.seen);
+  assert.ok(PC.dist(g.patrol, g.player) < 7);
+  assert.equal(g.alert.stopped, 0);
+  // A segment clipping less than one metre of a corner defeats point sampling.
+  Object.assign(g.patrol, { x: 18.5, z: 15.5 });
+  Object.assign(g.officer, { x: 120, z: 120 });
+  assert.ok(!g.policeSee({ x: 14, z: 19.3 }));
+  Object.assign(g.patrol, { x: -20, z: 86, h: Math.PI });
+  assert.ok(!g.policeSee({ x: -20, z: 95 }, true));
+});
+
+test('search uses the last sighting across reload and clears units without a phantom crash', () => {
+  const g = game();
+  g.startPursuit(1, g.player);
+  g.patrolTick(1 / 30);
+  const origin = { ...g.alert.origin };
+  place(g, { x: 343.25, z: 120 });
+  g.alert.scan = 0;
+  run(g, 3);
+  assert.deepEqual(g.alert.origin, origin);
+  assert.ok(!g.alert.seen);
+  const copy = new PC.Game(JSON.parse(JSON.stringify(g.save())));
+  assert.equal(copy.notice, null);
+  assert.equal(copy.alert.seen, false);
+  assert.equal(PC.dist(copy.officer, g.officer), 0);
+  assert.equal(PC.dist(copy.patrol, g.patrol), 0);
+  run(copy, 4.9);
+  assert.ok(!copy.busted && !copy.alert.seen);
+  assert.deepEqual(copy.alert.origin, origin);
+  run(copy, 0.1);
+  assert.equal(copy.alert, null);
+  assert.equal(copy.notice.title, 'Escaped');
+  assert.equal(copy.officer, null);
+  assert.equal(copy.patrol.state, 'road');
+  assert.equal(copy.traffic.length, game().traffic.length);
+});
+
+test('entering an interior immediately cancels arrest progress and permits stepwise escape', () => {
+  const g = game();
+  g.toggleCar();
+  place(g, PC.rooms[0]);
+  g.startPursuit(2, g.player);
+  Object.assign(g.officer, { x: g.player.x - 1.5, z: g.player.z });
+  run(g, 0.6);
+  assert.ok(g.alert.stopped > 0.5);
+  assert.ok(g.doorway());
+  g.tick(1 / 30);
+  assert.ok(!g.alert.seen);
+  assert.equal(g.alert.stopped, 0);
+  run(g, 8);
+  assert.equal(g.alert.level, 1);
+  run(g, 8);
+  assert.equal(g.alert, null);
+  assert.ok(!g.busted && g.inside);
+});
+
 test('a patrol spotting the player again resets the search countdown', () => {
   const g = game();
   g.reportCrash(true);
@@ -599,7 +800,11 @@ test('police boats can board a slowed speedboat offshore while land units are ou
   run(g, 1.5, { up: true });
   let boarding = false;
   for (let n = 0; n < 1200 && !g.busted; n++) {
-    if (g.marine.some(m => PC.dist(m, g.player) < 4.5)) boarding = true;
+    for (const m of g.marine) {
+      const gap = vehicleGap(m, g.vehicle);
+      assert.ok(gap >= -1e-6, 'boarding must not require penetrating the hull');
+      if (gap < 0.3 && g.alert.stopped > 0.75) boarding = true;
+    }
     assert.ok(PC.dist(g.officer || g.patrol, g.player) > 30);
     assert.ok(g.patrols.every(c => PC.dist(c, g.player) > 30));
     g.tick(1 / 120, { brake: true });
