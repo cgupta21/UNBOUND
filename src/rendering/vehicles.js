@@ -224,7 +224,7 @@ const PCRenderVehicles = (() => {
       return g.upload();
     }
 
-    function personModel(color, skin, k, protest = false) {
+    function personModel(color, skin, k, protest = false, rig) {
       const g = new Geo(),
         pants = k % 2 ? '#465567' : '#3b3746',
         hair = k % 3 ? '#41342f' : '#77523b';
@@ -244,6 +244,7 @@ const PCRenderVehicles = (() => {
               tint(col, 0.85 + 0.15 * Math.cos((i * ta) / 10))
             );
       }
+      rig?.part(g, 0);
       form(
         [
           [0.78, 0.18, 0.13],
@@ -256,6 +257,7 @@ const PCRenderVehicles = (() => {
         color
       );
       g.beam([0, 1.37, 0], [0, 1.52, 0], 0.092, 0.082, skin, 10);
+      rig?.part(g, 1);
       form(
         [
           [1.47, 0.068, 0.09],
@@ -277,13 +279,20 @@ const PCRenderVehicles = (() => {
       );
       g.box(0, 1.585, -0.145, 0.045, 0.055, 0.04, skin);
       for (const side of [-1, 1]) {
+        const leg = side < 0 ? 2 : 7;
+        rig?.part(g, 1);
         g.box(side * 0.057, 1.655, -0.139, 0.036, 0.011, 0.014, '#403735');
+        rig?.part(g, leg);
         g.beam([side * 0.118, 0.86, 0], [side * 0.13, 0.47, -0.015], 0.126, 0.096, pants, 9);
+        rig?.part(g, leg + 1);
         g.beam([side * 0.13, 0.47, -0.015], [side * 0.14, 0.13, 0.015], 0.096, 0.075, pants, 9);
+        rig?.part(g, leg + 2);
         g.box(side * 0.14, 0.035, -0.044, 0.18, 0.115, 0.29, '#443f43');
         const raised = protest && side === 1,
           elbow = [side * (raised ? 0.43 : 0.303), raised ? 1.49 : 1.04, -0.028];
+        rig?.part(g, leg + 3);
         g.beam([side * 0.216, 1.335, 0], elbow, 0.108, 0.082, color, 9);
+        rig?.part(g, leg + 4);
         g.beam(
           elbow,
           [side * (raised ? 0.52 : 0.306), raised ? 1.78 : 0.79, -0.092],
@@ -293,7 +302,7 @@ const PCRenderVehicles = (() => {
           9
         );
       }
-      return g.upload();
+      return rig ? rig.upload(g) : g.upload();
     }
 
     function patrolLivery() {

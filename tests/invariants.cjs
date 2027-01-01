@@ -49,7 +49,12 @@ module.exports = function invariants(
   if (progress) {
     const p = g.player;
     const eligible =
-      g.alert?.seen && !g.inside && !g.vehicle?.boat && !(g.vehicle?.alt >= 3) && g.officer;
+      g.alert?.seen &&
+      !g.inside &&
+      !g.swimming &&
+      !g.vehicle?.boat &&
+      !(g.vehicle?.alt >= 3) &&
+      g.officer;
     const gap = eligible ? Math.hypot(g.officer.x - p.x, g.officer.z - p.z) : Infinity;
     // On a long detour the straight-line gap can increase for many seconds.
     // Measure the remaining polyline independently, keeping its low-water
@@ -92,8 +97,21 @@ module.exports = function invariants(
   const placement =
     typeof PCPlacement !== 'undefined' ? PCPlacement : require('../src/placement.js');
   if (g.officer && !collision.allowed(g.officer, 0.32, solids)) fail('static officer', g.officer);
-  if (!g.vehicle && !g.inside && !collision.allowed(g.player, 0.4, solids))
+  const motion = typeof PCMotion !== 'undefined' ? PCMotion : require('../src/motion.js');
+  if (
+    !g.vehicle &&
+    !g.inside &&
+    !collision.allowed(g.player, 0.4, solids) &&
+    !motion.coast(g.player.x, g.player.z)
+  )
     fail('static player', g.player);
+  if (
+    !Number.isFinite(g.motion.height + g.motion.vy) ||
+    g.motion.height < 0 ||
+    (!g.motion.air && (g.motion.height !== 0 || g.motion.vy !== 0)) ||
+    (g.motion.air && (g.vehicle || g.busted || g.swimming))
+  )
+    fail('vertical motion', g.player);
   if (g.job?.id === 'fare' && g.job.stage === 1) {
     const c = g.cars[g.job.passengerCar];
     if (!c || c.boat || c.heli || g.sol.state !== 'riding') fail('fare link');

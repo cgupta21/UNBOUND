@@ -706,6 +706,7 @@ const PCCollision = (() => {
 
   return {
     allowed,
+    allowedXY,
     move,
     createVehicleIndex,
     hullGap,

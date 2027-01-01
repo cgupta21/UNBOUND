@@ -5,8 +5,9 @@
   "description": "UNBOUND open-world browser game",
   "scripts": {
     "build": "node build.cjs",
-    "test": "node --test tests/world.test.cjs tests/gameplay.test.cjs tests/hardening.test.cjs",
-    "test:world": "node --test tests/world.test.cjs tests/gameplay.test.cjs tests/hardening.test.cjs",
+    "test": "npm run test:world",
+    "test:world": "node --test tests/world.test.cjs tests/gameplay.test.cjs tests/hardening.test.cjs tests/movement.test.cjs",
+    "test:movement": "node tests/movement-browser.cjs",
     "test:browser": "node tests/browser.cjs",
     "test:mouse": "node tests/mouse.cjs",
     "test:mobile": "node tests/mobile.cjs",

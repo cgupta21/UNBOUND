@@ -38,7 +38,8 @@ When you return, **Continue Game** resumes your save. **Choose Start** lets you 
 | Action                                     | Keyboard                |
 | ------------------------------------------ | ----------------------- |
 | Move, accelerate, reverse or steer         | `W A S D` or arrow keys |
-| Sprint on foot                             | `Shift`                 |
+| Jump on foot                               | `Space`                 |
+| Sprint or swim faster                      | `Shift`                 |
 | Look left or right on foot                 | `Q` / `R`               |
 | Board or exit a vehicle                    | `F` or `Enter`          |
 | Brake                                      | `Space`                 |
@@ -50,7 +51,9 @@ When you return, **Continue Game** resumes your save. **Choose Start** lets you 
 
 **Mouse.** Drag the street view to look around on foot. In a vehicle, drag left or right to steer. Release to center the steering. Keyboard input takes priority.
 
-**Touch.** Drag the joystick to move or steer. Use the on-screen buttons to sprint, board, brake or exit. In a helicopter, hold **Climb** to take off and **Lower** to land before exiting. Tap the minimap to open the city map.
+**Touch.** Drag the joystick to move or steer. Tap **Jump** on foot and hold **Sprint** to run. In a helicopter, hold **Climb** to take off and **Lower** to land before exiting. Tap the minimap to open the city map.
+
+**Swimming.** Walk or jump into the sea from Coral Beach. Steer toward the sand to walk out again. Hold **Shift** or **Fast** to swim faster. You can board a nearby boat from the water or stop offshore and exit to swim.
 
 ## Play offline
 
@@ -115,3 +118,5 @@ npm run test:all
 ```
 
 GitHub Pages serves [docs/](docs/) from `main`. The [CI workflow](.github/workflows/ci.yml) runs by manual dispatch.
+
+For the movement checks across Chromium, Firefox and WebKit, run `npx playwright install chromium firefox webkit` followed by `npm run test:movement`.

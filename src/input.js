@@ -108,6 +108,15 @@ function createInput({
   document
     .querySelectorAll('[data-cmd]')
     .forEach(b => (b.onclick = () => onCommand(b.dataset.cmd)));
+  // Trigger on contact even with the other thumb holding the stick.
+  // Screen readers and keyboard activation send a click without a pointer.
+  const jump = document.getElementById('touchJump');
+  jump.onpointerdown = e => {
+    if (e.button === 0) onCommand('jump');
+  };
+  jump.onclick = e => {
+    if (e.detail === 0) onCommand('jump');
+  };
 
   // --- Optional Mouse Drag Steering & On-Foot Pointer Look ---
 
@@ -208,6 +217,10 @@ function createInput({
     }
     if (!dialog && actions[e.code]) {
       e.preventDefault();
+      if (e.code === 'Space' && !getVehicle()) {
+        if (!e.repeat) onCommand('jump');
+        return;
+      }
       if (!e.repeat && !pressed.has(e.code))
         pressed.set(e.code, e.code === 'Space' && getVehicle()?.heli ? 'rise' : actions[e.code]);
     }

@@ -89,12 +89,13 @@ const PCVehicles = (() => {
     const { clearExit, traffic, cars, marine, harborBoat } = env;
     const others = [...traffic, ...cars, ...marine];
     if (harborBoat) others.push(harborBoat);
-    const spots = v.boat
-      ? [{ x: -39, z: v.z, h: Math.PI / 2 }]
-      : [-1, 1, -1.6, 1.6, -2, 2].map(n => ({
-          x: v.x + Math.cos(v.h) * 2.1 * n,
-          z: v.z + Math.sin(v.h) * 2.1 * n,
-        }));
+    const spots =
+      v.boat && v.x >= -47
+        ? [{ x: -39, z: v.z, h: Math.PI / 2 }]
+        : [-1, 1, -1.6, 1.6, -2, 2].map(n => ({
+            x: v.x + Math.cos(v.h) * 2.1 * n,
+            z: v.z + Math.sin(v.h) * 2.1 * n,
+          }));
     return spots.find(
       s => clearExit(s) && !others.some(c => c !== v && collision.pathHullGap(v, s, c) < 0.4)
     );

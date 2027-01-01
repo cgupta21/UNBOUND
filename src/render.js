@@ -26,6 +26,7 @@ function createRenderer(canvas) {
   const { carModel, speedboat, helicopter, blades, motorcycle, rider, personModel, patrolLivery } =
     models;
 
+  const drawPlayer = PCRenderPlayer.create({ gl, draw, personModel });
   const cam = PCRenderCamera.createCamera({ canvas, buildings, angle });
   const { night, buildHeadlights, drawBar } = PCRenderLighting;
   const MESH_ATTRS = ['pos', 'col', 'uv', 'mat'];
@@ -72,8 +73,7 @@ function createRenderer(canvas) {
     for (let i = 0; i < MESH_ATTRS.length; i++) gl.enableVertexAttribArray(mu[MESH_ATTRS[i]]);
 
     if (!intro && game.room) {
-      const r = game.room,
-        q = game.inside;
+      const r = game.room;
       draw(cached('room' + r.id, () => interior(r)));
       draw(
         cached('host' + r.id, () => personModel(r.color, '#b18164', 2)),
@@ -82,14 +82,7 @@ function createRenderer(canvas) {
         -3.35,
         Math.PI
       );
-      draw(
-        cached('player', () => personModel('#d77d5a', '#b68263', 1)),
-        q.x,
-        0.04,
-        q.z,
-        q.h,
-        q.walk
-      );
+      drawPlayer(game);
       for (let i = 0; i < MESH_ATTRS.length; i++) gl.disableVertexAttribArray(mu[MESH_ATTRS[i]]);
       return;
     }
@@ -231,15 +224,7 @@ function createRenderer(canvas) {
         );
       }
 
-    if (!v && !intro)
-      draw(
-        cached('player', () => personModel('#d77d5a', '#b68263', 1)),
-        p.x,
-        0.19,
-        p.z,
-        p.h,
-        p.walk
-      );
+    if (!v && !intro) drawPlayer(game);
 
     if (!intro) {
       const o = game.objective();

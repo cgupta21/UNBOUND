@@ -1520,6 +1520,10 @@ h1 svg {
           <circle cx="17" cy="4" r="2" />
           <path d="m6 9 4-2 4 1 3 5 5-2m-8-3-5 7 6 2-3 5m-3-7-3 3-5-2" />
         </symbol>
+        <symbol id="swim" viewBox="0 0 24 24">
+          <circle cx="18" cy="9" r="2" />
+          <path d="m4 13 8-4-5-4 3-2 6 5-3 5M2 15q2 2 5 0t5 0 5 0 5 0M2 20q2 2 5 0t5 0 5 0 5 0" />
+        </symbol>
         <symbol id="car" viewBox="0 0 24 24">
           <path d="M3 17v-6l3-6h12l3 6v6zM3 11h18M5 17v2m14-2v2M6 14h2m8 0h2" />
         </symbol>
@@ -1667,6 +1671,7 @@ h1 svg {
         <button data-cmd="car">Board</button><button data-cmd="act">Use</button
         ><button id="touchLights" data-cmd="lights" aria-pressed="true" hidden>Lights</button
         ><button data-hold="brake">Sprint</button
+        ><button id="touchJump" data-cmd="jump" hidden>Jump</button
         ><button class="altKey" data-hold="rise">Climb</button
         ><button class="altKey" data-hold="descend">Lower</button>
       </div>
@@ -2698,6 +2703,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCEnv;
 
   return {
     allowed,
+    allowedXY,
     move,
     createVehicleIndex,
     hullGap,
@@ -3039,12 +3045,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCPlacemen
     const { clearExit, traffic, cars, marine, harborBoat } = env;
     const others = [...traffic, ...cars, ...marine];
     if (harborBoat) others.push(harborBoat);
-    const spots = v.boat
-      ? [{ x: -39, z: v.z, h: Math.PI / 2 }]
-      : [-1, 1, -1.6, 1.6, -2, 2].map(n => ({
-          x: v.x + Math.cos(v.h) * 2.1 * n,
-          z: v.z + Math.sin(v.h) * 2.1 * n,
-        }));
+    const spots =
+      v.boat && v.x >= -47
+        ? [{ x: -39, z: v.z, h: Math.PI / 2 }]
+        : [-1, 1, -1.6, 1.6, -2, 2].map(n => ({
+            x: v.x + Math.cos(v.h) * 2.1 * n,
+            z: v.z + Math.sin(v.h) * 2.1 * n,
+          }));
     return spots.find(
       s => clearExit(s) && !others.some(c => c !== v && collision.pathHullGap(v, s, c) < 0.4)
     );
@@ -3251,7 +3258,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
       o !== u &&
       dist(candidate, o) < 5.7 &&
       collision.vehicleGap(candidate, o) < Math.min(0, collision.vehicleGap(u, o));
-    if (!moored.some(blocked) && !g.marine.some(blocked) && !blocked(g.vehicle))
+    if (
+      !moored.some(blocked) &&
+      !g.marine.some(blocked) &&
+      (g.vehicle ? !blocked(g.vehicle) : collision.hullGap(g.player, candidate) >= 0.4)
+    )
       Object.assign(u, candidate);
   }
 
@@ -3272,7 +3283,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
         alt: 15,
         id: 801,
       };
-    const count = g.vehicle?.boat ? (w.level >= 5 ? 2 : 1) : 0;
+    const count = g.vehicle?.boat || g.swimming ? (w.level >= 5 ? 2 : 1) : 0;
     const moored = count ? g.cars.filter(c => c.boat && c !== g.vehicle) : [];
     if (count && g.harborBoat) moored.push(g.harborBoat);
     if (g.marine.length > count) g.marine.length = count;
@@ -3524,6 +3535,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
         !g.alert.seen ||
         g.inside ||
         g.vehicle?.boat ||
+        g.swimming ||
         g.vehicle?.alt >= 3 ||
         !nav.anchor ||
         dist(nav.anchor, goal) > 4 ||
@@ -3697,6 +3709,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
       p = g.player;
     if (g.inside || !g.alert.seen) return false;
     const close = (unit, range) => dist(unit, p) < range && visible(g, unit, p);
+    if (g.swimming) return g.marine.some(m => close(m, 4.5));
     if (v?.boat)
       return (
         (v.waterSpeed ?? Math.abs(v.speed)) < 6 &&
@@ -3768,6 +3781,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
       g.inside = null;
       const release = placement.footSpot(g, { x: 9.5, z: 32 });
       Object.assign(p, release, { h: 0, car: null, walk: 0 });
+      g.resetMotion();
       g.busted = { fine };
       clearPursuit(g, makeCar);
       g.notice = null;
@@ -3887,13 +3901,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCVehicles
       const a = s.pursuit?.air;
       if (s.alert >= 4 && valid(a) && [a.h, a.alt].every(Number.isFinite))
         g.air = { x: a.x, z: a.z, h: a.h, alt: clamp(a.alt, 8, 90), id: 801 };
-      if (g.vehicle?.boat && Array.isArray(s.pursuit?.marine)) {
+      if ((g.vehicle?.boat || g.swimming) && Array.isArray(s.pursuit?.marine)) {
         const marine = s.pursuit.marine
           .slice(0, s.alert >= 5 ? 2 : 1)
           .filter(m => sea(m) && Number.isFinite(m.h))
           .map(m => ({ ...m, boat: true }))
           .filter(
             (m, i, all) =>
+              (!g.swimming || collision.hullGap(g.player, m) >= 0.4) &&
               !g.cars.some(o => o.boat && collision.vehicleGap(m, o) < -1e-6) &&
               (!g.harborBoat || collision.vehicleGap(m, g.harborBoat) >= 0) &&
               (!i || collision.vehicleGap(m, all[0]) >= 0)
@@ -4805,6 +4820,194 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
 
     </script>
     <script>
+      const PCMotion = (() => {
+  const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
+  const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
+  const { angle, clamp, dist, docks, solids } = env;
+  const gravity = 20,
+    launchSpeed = 6.1;
+  const umbrellas = env.props.filter(p => p.kind === 'umbrella');
+  const benches = env.props.filter(p => p.kind === 'bench');
+  const kiosks = env.props.filter(p => p.kind === 'kiosk');
+  const buoy = { x: -91, z: -65 };
+
+  // Player-only extension to the west of the street collision grid. Keep
+  // vehicles, pedestrians and pursuing officers on their existing grids.
+  function coast(x, z) {
+    return (
+      x < -40.6 &&
+      x >= -130 &&
+      z >= -211 &&
+      z <= 141 &&
+      (x - buoy.x) ** 2 + (z - buoy.z) ** 2 >= 1 &&
+      !docks.some(d => Math.abs(x + 42) < 0.51 && Math.abs(Math.abs(z - d.z) - 1) < 0.51)
+    );
+  }
+  function onJetty(x, z) {
+    return x <= -34.7 && x >= -42.75 && docks.some(d => Math.abs(d.z - z) < 1.05);
+  }
+  function water(p) {
+    return p.x < -42.5 && !onJetty(p.x, p.z);
+  }
+  // Match the walkable levels in rendering/environment.js. Paint and seams
+  // share a level so crossing a road marking doesn't create a jump.
+  function floor(p, inside) {
+    if (inside) return 0.04;
+    const { x, z } = p;
+    if (x < -21) {
+      if (onJetty(x, z)) return 0.28;
+      if ((x + 24) ** 2 + (z - 49) ** 2 <= 4.2 ** 2) return 0.25;
+      return x < -42.5 ? -0.16 : -0.04;
+    }
+    if (x < -8) return 0.13;
+    const dx = Math.abs(x - 68 * Math.round(x / 68)),
+      dz = Math.abs(z - 68 * Math.round(z / 68));
+    if (dx <= 8 || dz <= 8) return 0.035;
+    if (x >= 8 && x <= 400 && z >= -196 && z <= 128) return Math.min(dx, dz) < 12 ? 0.18 : 0.21;
+    return -0.08;
+  }
+  // A jumping character still occupies the whole standing footprint. Cap
+  // upward travel below overhangs, and block entry from above their rim.
+  function headroom(p, nearby) {
+    let ceiling = Infinity;
+    if (p.x < -28 && umbrellas.some(u => dist(p, u) < 1.91)) ceiling = 2.1;
+    if (Math.abs(p.x + 20) < 3.2 && kiosks.some(k => Math.abs(p.z - k.z) < 2.1)) ceiling = 2.68;
+    if (nearby(p, 4.1).some(v => v.heli && v.alt < 1 && dist(p, v) < 4.1))
+      ceiling = Math.min(ceiling, 2.42);
+    return ceiling - floor(p, false) - 1.84;
+  }
+  function sceneryBlocks(a, b) {
+    if (b.x < -28 && umbrellas.some(u => collision.crossesCircle(a, b, u, 0.47))) return true;
+    if (b.x < -40.6 && collision.crossesCircle(a, b, buoy, 1)) return true;
+    // Let legacy saves that overlap decorative seating walk out.
+    return benches.some(
+      o =>
+        Math.abs(b.x - o.x) < 0.81 &&
+        Math.abs(b.z - o.z) < 1.4 &&
+        (Math.abs(a.x - o.x) >= 0.81 || Math.abs(a.z - o.z) >= 1.4)
+    );
+  }
+  // Transient state. A saved position always restores on its support surface.
+  function create() {
+    return {
+      height: 0,
+      vy: 0,
+      air: false,
+      land: 0,
+      phase: 0,
+      weight: 0,
+      run: 0,
+      speed: 0,
+      swim: 0,
+      stroke: 0,
+      lead: 1,
+    };
+  }
+  function jump(g) {
+    const m = g.motion;
+    if (g.busted || g.vehicle || g.swimming || m.air || m.land > 0.09) return false;
+    m.air = true;
+    m.vy = launchSpeed;
+    m.land = 0;
+    m.lead = m.phase < 0.5 ? 1 : -1;
+    return true;
+  }
+
+  function moveOutside(g, p, dx, dz, nearby) {
+    const old = { x: p.x, z: p.z };
+    if (Math.min(p.x, p.x + dx) < -40.6) {
+      if (coast(p.x + dx, p.z) || collision.allowedXY(p.x + dx, p.z, 0.4, solids)) p.x += dx;
+      if (coast(p.x, p.z + dz) || collision.allowedXY(p.x, p.z + dz, 0.4, solids)) p.z += dz;
+    } else collision.move(p, dx, dz, 0.4, solids);
+    const blocks = v => collision.blocksWalk(old, p, v, 0.4);
+    if (
+      sceneryBlocks(old, p) ||
+      (g.motion.air &&
+        g.motion.height + floor(old, false) > headroom(p, nearby) + floor(p, false)) ||
+      nearby(p, 3.5).some(blocks) ||
+      g.traffic.some(blocks) ||
+      (g.harborBoat && blocks(g.harborBoat)) ||
+      g.marine.some(blocks) ||
+      (g.officer && collision.crossesCircle(old, p, g.officer, 0.72))
+    ) {
+      p.x = old.x;
+      p.z = old.z;
+    }
+  }
+  function step(g, dt, input, viewH, nearby, roomFree) {
+    const inside = g.inside,
+      p = inside || g.player,
+      m = g.motion;
+    const side = +!!input.right - +!!input.left,
+      forward = +!!input.up - +!!input.down;
+    const x = p.x,
+      z = p.z,
+      wasSwimming = g.swimming;
+    const support = m.air ? floor(p, inside) : 0;
+    if (side || forward) {
+      const target = (inside ? 0 : viewH) + Math.atan2(side, forward);
+      const fast = input.brake;
+      const speed = wasSwimming
+        ? fast
+          ? 3.1
+          : 2.1
+        : inside
+          ? fast
+            ? 5.2
+            : 3.2
+          : fast
+            ? 6.2
+            : 3.5;
+      // Start and stop immediately. Ease changes of pace without adding
+      // drift to precision approaches or changing diagonal reach.
+      m.speed =
+        m.speed && !wasSwimming ? m.speed + clamp(speed - m.speed, -36 * dt, 30 * dt) : speed;
+      const distance = m.speed * dt,
+        dx = Math.sin(target) * distance,
+        dz = -Math.cos(target) * distance;
+      if (inside) {
+        if (roomFree(p.id, x + dx, z)) p.x += dx;
+        if (roomFree(p.id, p.x, z + dz)) p.z += dz;
+      } else moveOutside(g, p, dx, dz, nearby);
+      const facing =
+        Math.abs(p.x - x) + Math.abs(p.z - z) > 1e-7 ? Math.atan2(p.x - x, z - p.z) : target;
+      const turn = (wasSwimming ? 8 : 18) * dt;
+      p.h += clamp(angle(p.h, facing), -turn, turn);
+    } else m.speed = 0;
+    const travelled = Math.hypot(p.x - x, p.z - z);
+    if (m.air) {
+      m.height += support - floor(p, inside) + (m.vy - 0.5 * gravity * dt) * dt;
+      m.vy -= gravity * dt;
+      if (!inside && m.vy > 0) {
+        const limit = headroom(p, nearby);
+        if (m.height >= limit) {
+          m.height = limit;
+          m.vy = 0;
+        }
+      }
+      if (m.height <= 1e-8 && m.vy <= 0) {
+        m.height = m.vy = 0;
+        m.air = false;
+        m.land = g.swimming ? 0 : 0.18;
+      } else m.height = Math.max(0, m.height);
+    } else m.land = Math.max(0, m.land - dt);
+    const swimming = g.swimming;
+    if (wasSwimming !== swimming) g.dirty = true;
+    // Stand up in the shallows before stepping onto dry sand.
+    const depth = swimming ? clamp((-42.5 - p.x) * 1.6, 0, 1) : 0;
+    m.swim = Math.min(depth, m.swim + dt * 4);
+    m.weight += clamp(+(travelled > 1e-7) - m.weight, -dt * 7, dt * 10);
+    m.run += clamp(+(!!input.brake && !swimming) - m.run, -dt * 6, dt * 6);
+    if (swimming) m.stroke = (m.stroke + dt * 2.6 + travelled * 1.65) % env.TAU;
+    else if (!m.air) {
+      m.phase = (m.phase + travelled / (1.62 + 0.86 * m.run)) % 1;
+      p.walk += travelled * 4;
+    }
+  }
+  return { create, step, jump, floor, water, coast, launchSpeed };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = PCMotion;
+
       const PC = (() => {
   const env = typeof PCEnv !== 'undefined' ? PCEnv : require('./environment.js');
   const collision = typeof PCCollision !== 'undefined' ? PCCollision : require('./collision.js');
@@ -4813,6 +5016,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
   const police = typeof PCPolice !== 'undefined' ? PCPolice : require('./police.js');
   const missions = typeof PCMissions !== 'undefined' ? PCMissions : require('./missions.js');
   const npc = typeof PCNpc !== 'undefined' ? PCNpc : require('./npc.js');
+  const motion = typeof PCMotion !== 'undefined' ? PCMotion : require('./motion.js');
 
   const {
     xs,
@@ -4842,7 +5046,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
   // --- Collision & Pathfinding Wrappers ---
 
   const allowed = (p, r) => collision.allowed(p, r, solids);
-  const move = (p, dx, dz, r) => collision.move(p, dx, dz, r, solids);
   function roomFree(id, x, z) {
     const mall = id === 'mall';
     return (
@@ -4877,6 +5080,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         { ...car(6, 265, 88, Math.PI, '#cf6959'), bike: true }
       );
       this.player = { x: 3.25, z: 48, h: 0, car: 0, walk: 0 };
+      this.motion = motion.create();
       this.traffic = [];
       this.pendingTraffic = [];
       this.retryTraffic = 0;
@@ -4911,6 +5115,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
     get vehicle() {
       return this.player.car === null ? null : this.cars[this.player.car];
     }
+    get swimming() {
+      return !this.vehicle && !this.inside && !this.motion.air && motion.water(this.player);
+    }
+    jump() {
+      return motion.jump(this);
+    }
+    resetMotion() {
+      this.motion = motion.create();
+      this.player.walk = 0;
+    }
     validateStart() {
       const v = this.vehicle;
       if (v) {
@@ -4924,6 +5138,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         this.syncDriver();
       } else if (
         !this.inside &&
+        !motion.coast(this.player.x, this.player.z) &&
         (!placement.freeFoot(this, this.player) ||
           (this.officer && dist(this.player, this.officer) < 0.72 - 1e-6))
       ) {
@@ -4945,6 +5160,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       this.clock = 18.55;
       Object.assign(car, spot, { speed: 0, steer: 0 });
       vehicles.enterVehicle(car, this.player);
+      this.resetMotion();
       return true;
     }
     notify(title, detail = '') {
@@ -4970,6 +5186,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       missions.endJob(this);
     }
     advance() {
+      if (this.motion.air || this.swimming) return false;
       return missions.advance(this);
     }
     entrance() {
@@ -4985,6 +5202,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       return this.inside && dist(this.inside, { x: 0, z: 4.2 }) < 1.9;
     }
     doorway() {
+      if (this.motion.air || this.swimming) return false;
       if (this.inside) {
         if (!this.atExit()) return false;
         const exit = placement.footSpot(this, { x: this.room.x, z: this.room.z });
@@ -4999,6 +5217,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         Object.assign(this.player, { x: r.x, z: r.z });
         this.notify(r.label, 'Walk to ' + r.host + ' and press E to talk.');
       }
+      this.resetMotion();
       this.dirty = true;
       return true;
     }
@@ -5006,6 +5225,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       return police.nearbyPatrolBoat(this);
     }
     takePoliceBoat(unit) {
+      if (this.motion.air || this.busted) return false;
+      this.resetMotion();
       return police.takePoliceBoat(this, unit, car);
     }
     nearestCar() {
@@ -5017,6 +5238,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       ]
         .filter(
           c =>
+            (!this.swimming || c.boat) &&
             !(c.heli && c.alt > 0.05) &&
             dist(this.player, c) < (c.boat ? 8 : 4.8) &&
             !buildings.some(b => collision.intersection(this.player, c, b) >= 0)
@@ -5056,7 +5278,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
     toggleCar(allowTakeover = true) {
       const p = this.player,
         v = this.vehicle;
-      if (this.inside) return false;
+      if (this.inside || this.motion.air || this.busted) return false;
       if (v?.heli && v.alt > 0.05) {
         this.notify('Land before exiting', 'Hold C over clear ground.');
         return false;
@@ -5064,15 +5286,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       if (v?.boat) {
         const unit = this.nearbyPatrolBoat();
         if (allowTakeover && unit && !v.policeBoat) return this.takePoliceBoat(unit);
-        if (v.x < -47) {
-          this.notify('Return to shore', 'Bring the boat alongside the beach to disembark.');
+        if (v.x < -47 && Math.abs(v.speed) > 0.6) {
+          this.notify('Slow down to swim', 'Stop the boat or return to shore.');
           return false;
         }
       }
       if (v) {
         const s = vehicles.findExitSpot(v, {
           clearExit: s =>
-            collision.clearPath(v, s, 0.4, solids) &&
+            (v.boat && v.x < -47
+              ? s.x >= -129.6 &&
+                s.z >= -210.6 &&
+                s.z <= 140.6 &&
+                motion.coast(s.x, s.z) &&
+                !collision.crossesCircle(v, s, { x: -91, z: -65 }, 1)
+              : collision.clearPath(v, s, 0.4, solids)) &&
             (!this.officer || dist(s, this.officer) >= 0.72),
           traffic: this.traffic,
           cars: this.cars,
@@ -5080,10 +5308,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           harborBoat: this.harborBoat,
         });
         if (!s) {
-          this.notify(v.boat ? 'Find a clear path to shore' : 'Find room to open the door');
+          this.notify(
+            v.boat
+              ? v.x < -47
+                ? 'Find room to swim'
+                : 'Find a clear path to shore'
+              : 'Find room to open the door'
+          );
           return false;
         }
         vehicles.exitVehicle(v, p, s);
+        this.resetMotion();
+        if (this.swimming) this.motion.swim = 1;
         this.dirty = true;
         return true;
       }
@@ -5096,10 +5332,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
       if (this.traffic.includes(c)) c = this.takeTraffic(c);
       if (!c) return false;
       vehicles.enterVehicle(c, p);
+      this.resetMotion();
       this.dirty = true;
       return true;
     }
     interact() {
+      if (this.motion.air || this.swimming) return;
       if (this.atStreetObjective()) {
         this.advance();
         return;
@@ -5202,18 +5440,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           this.patrolTick(dt);
           if (this.busted) return;
         }
-        const p = this.inside,
-          dx = Number(!!input.right) - Number(!!input.left),
-          dz = Number(!!input.down) - Number(!!input.up),
-          len = Math.hypot(dx, dz);
-        if (len) {
-          const step = (dt * (input.brake ? 5.2 : 3.2)) / len;
-          const old = { x: p.x, z: p.z };
-          if (roomFree(p.id, p.x + dx * step, p.z)) p.x += dx * step;
-          if (roomFree(p.id, p.x, p.z + dz * step)) p.z += dz * step;
-          p.walk += dist(p, old) * 4;
-          p.h = Math.atan2(dx, -dz);
-        }
+        motion.step(this, dt, input, 0, null, roomFree);
         missions.tickTimer(this, dt);
         return;
       }
@@ -5268,21 +5495,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
           v.speed = 0;
         }
         Object.assign(p, { x: v.x, z: v.z, h: v.h });
-      } else if (forward || turn) {
-        const h = viewH + Math.atan2(turn, forward),
-          s = (input.brake ? 6.2 : 3.5) * dt,
-          old = { x: p.x, z: p.z };
-        p.h = h;
-        move(p, Math.sin(h) * s, -Math.cos(h) * s, 0.4);
-        const blocksStep = c => collision.blocksWalk(old, p, c, 0.4);
-        if (
-          nearbyCars(p, 2.75).some(blocksStep) ||
-          this.traffic.some(blocksStep) ||
-          (this.officer && dist(this.officer, p) < Math.min(0.72, dist(this.officer, old)))
-        )
-          Object.assign(p, old);
-        p.walk += dist(p, old) * 4;
-      }
+      } else motion.step(this, dt, input, viewH, nearbyCars, roomFree);
       this.streetTick(dt, nearbyCars);
       this.patrolTick(dt);
       missions.tickTimer(this, dt, 'Try the coastline time trial again from Jobs.');
@@ -5290,6 +5503,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
     // --- Save Serialization & Recovery ---
 
     save() {
+      // v1 readers spawn at the same latitude on the beach. New readers
+      // validate the optional offshore coordinate against the restored fleet.
+      const offshore = !this.vehicle && !this.inside && this.player.x < -40.6;
       return {
         v: 1,
         inside: this.inside ? { ...this.inside } : null,
@@ -5297,7 +5513,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         done: this.done,
         found: this.found,
         clock: this.clock,
-        player: { ...this.player },
+        player: { ...this.player, x: offshore ? -40.6 : this.player.x },
+        ...(offshore ? { coastX: this.player.x } : {}),
         cars: this.cars.map(
           ({
             x,
@@ -5528,6 +5745,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCNpc;
         if (safe) Object.assign(this.player, safe);
       }
       if (this.cars.some(c => c.fromHarbor)) this.harborBoat = null;
+      if (
+        !this.vehicle &&
+        !this.inside &&
+        !s.busted &&
+        s.player?.x === -40.6 &&
+        Number.isFinite(s.player.z) &&
+        Number.isFinite(s.coastX) &&
+        motion.coast(s.coastX, s.player.z)
+      ) {
+        const point = { x: s.coastX, z: s.player.z };
+        const blocked = v => collision.hullGap(point, v) < 0.4 - 1e-7;
+        if (
+          !this.cars.some(blocked) &&
+          !this.traffic.some(blocked) &&
+          !(this.harborBoat && blocked(this.harborBoat))
+        ) {
+          Object.assign(this.player, point);
+          if (this.swimming) this.motion.swim = 1;
+        }
+      }
       police.restorePursuit(this, s, car);
 
       if (this.busted) {
@@ -6050,14 +6287,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderLi
       } else {
         const yaw = followH,
           back = v ? 11.8 : 5.9,
-          side = v ? 0 : 0.58,
+          side = v ? 0 : 0.58 * Math.min(1, Math.max(0, (aspect - 0.5) * 2)),
           cx = Math.cos(yaw),
           sz = Math.sin(yaw);
         _e[0] = p.x - sz * back + cx * side;
-        _e[1] = v ? 3.85 : 3.05;
+        const lift = v ? 0 : (game.motion?.height || 0) * 0.32 - (game.motion?.swim || 0) * 1.05;
+        _e[1] = v ? 3.85 : 3.05 + lift;
         _e[2] = p.z + cx * back + sz * side;
         _t[0] = p.x + sz * 4 + cx * side;
-        _t[1] = v ? 1.9 : 1.38;
+        _t[1] = v ? 1.9 : 1.38 + lift;
         _t[2] = p.z - cx * 4 + sz * side;
         lens = v ? 0.52 + Math.min(0.055, Math.abs(v.speed) * 0.002) : 0.51;
       }
@@ -6066,7 +6304,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderLi
       const exterior = !intro && !game.room;
       function constrain(position, aim) {
         const from = { x: position[0], z: position[2] };
-        const height = (v?.alt || 0) + 1.1;
+        const height = (v?.alt || game.motion?.height || 0) + 1.1;
         let t = 0;
         for (const b of buildings) {
           const end = intersection(from, p, b, 0.22);
@@ -6894,7 +7132,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       return g.upload();
     }
 
-    function personModel(color, skin, k, protest = false) {
+    function personModel(color, skin, k, protest = false, rig) {
       const g = new Geo(),
         pants = k % 2 ? '#465567' : '#3b3746',
         hair = k % 3 ? '#41342f' : '#77523b';
@@ -6914,6 +7152,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
               tint(col, 0.85 + 0.15 * Math.cos((i * ta) / 10))
             );
       }
+      rig?.part(g, 0);
       form(
         [
           [0.78, 0.18, 0.13],
@@ -6926,6 +7165,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         color
       );
       g.beam([0, 1.37, 0], [0, 1.52, 0], 0.092, 0.082, skin, 10);
+      rig?.part(g, 1);
       form(
         [
           [1.47, 0.068, 0.09],
@@ -6947,13 +7187,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       );
       g.box(0, 1.585, -0.145, 0.045, 0.055, 0.04, skin);
       for (const side of [-1, 1]) {
+        const leg = side < 0 ? 2 : 7;
+        rig?.part(g, 1);
         g.box(side * 0.057, 1.655, -0.139, 0.036, 0.011, 0.014, '#403735');
+        rig?.part(g, leg);
         g.beam([side * 0.118, 0.86, 0], [side * 0.13, 0.47, -0.015], 0.126, 0.096, pants, 9);
+        rig?.part(g, leg + 1);
         g.beam([side * 0.13, 0.47, -0.015], [side * 0.14, 0.13, 0.015], 0.096, 0.075, pants, 9);
+        rig?.part(g, leg + 2);
         g.box(side * 0.14, 0.035, -0.044, 0.18, 0.115, 0.29, '#443f43');
         const raised = protest && side === 1,
           elbow = [side * (raised ? 0.43 : 0.303), raised ? 1.49 : 1.04, -0.028];
+        rig?.part(g, leg + 3);
         g.beam([side * 0.216, 1.335, 0], elbow, 0.108, 0.082, color, 9);
+        rig?.part(g, leg + 4);
         g.beam(
           elbow,
           [side * (raised ? 0.52 : 0.306), raised ? 1.78 : 0.79, -0.092],
@@ -6963,7 +7210,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
           9
         );
       }
-      return g.upload();
+      return rig ? rig.upload(g) : g.upload();
     }
 
     function patrolLivery() {
@@ -7005,6 +7252,167 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
   return { createVehicleModels };
 })();
 
+      const PCRenderPlayer = (() => {
+  const { floor, launchSpeed } =
+    typeof PCMotion !== 'undefined' ? PCMotion : require('../motion.js');
+  const mix = (a, b, t) => a + (b - a) * t;
+  const tau = 2 * Math.PI;
+  const ease = t => t * t * (3 - 2 * t);
+  // A planted ankle travels backwards in model space by exactly the
+  // distance the player has travelled. Only the recovery foot lifts.
+  function stride(phase, run, out) {
+    const length = 1.62 + 0.86 * run,
+      contact = 0.62 / length;
+    const t = Math.max(0, (phase - contact) / (1 - contact));
+    out.z = t ? 0.31 - 0.62 * ease(t) : phase * length - 0.31;
+    out.lift = Math.sin(Math.PI * t) ** 2 * (0.15 + 0.22 * run);
+  }
+
+  function skeleton() {
+    // Rigid rotations in the local sagittal plane. Pivot in bind pose,
+    // then translate the joint to its parent's animated endpoint.
+    const bones = new Float32Array(12 * 4),
+      feet = [{}, {}];
+    function joint(id, y, z, angle, bindY, bindZ = 0) {
+      const i = id * 4,
+        c = Math.cos(angle),
+        s = Math.sin(angle);
+      bones[i] = c;
+      bones[i + 1] = s;
+      bones[i + 2] = y - c * bindY + s * bindZ;
+      bones[i + 3] = z - s * bindY - c * bindZ;
+    }
+    function pose(m, time) {
+      const w = m.weight,
+        run = m.run,
+        swim = m.swim;
+      const breath = Math.sin(time * 2.65) * (1 - w);
+      const flight = m.air ? Math.max(0, Math.min(1, 1 - m.vy / launchSpeed)) : 1;
+      const jump = m.air ? Math.min(1, m.height * 5) * ease(Math.min(1, flight * 3)) : 0;
+      const load = Math.sin((Math.PI * m.land) / 0.18);
+      const cadence = m.phase * tau;
+      const bob = -0.034 * Math.cos(2 * cadence) * w;
+      const lean = mix(
+        -0.015 - 0.012 * breath - w * (0.07 + run * 0.12) - 0.17 * load - 0.12 * jump,
+        -0.18 - w * 0.78,
+        swim
+      );
+      let hip = 0.815 + breath * 0.008 + w * (-0.024 + 0.024 * run) + bob - load * 0.135;
+      for (let k = 0; k < 2; k++) {
+        const f = feet[k],
+          side = k ? 1 : -1;
+        stride((m.phase + k * 0.5) % 1, run, f);
+        const lead = side === m.lead;
+        f.z = mix(f.z * w, lead ? -0.21 : 0.35, jump);
+        f.y = 0.095 + mix(f.lift * w, lead ? 0.32 : 0.16, jump);
+        // Respect maximum leg extension at heel strike.
+        hip = Math.min(hip, f.y + Math.sqrt(0.729 ** 2 - f.z ** 2));
+      }
+      hip = mix(hip, -0.43 + 0.22 * w + 0.026 * Math.sin(m.stroke * 2), swim);
+      joint(0, hip, 0, lean, 0.86);
+      joint(1, hip + 0.6 * Math.cos(lean), 0.6 * Math.sin(lean), lean * 0.25, 1.46);
+      for (let k = 0; k < 2; k++) {
+        const side = k ? 1 : -1,
+          leg = 2 + k * 5,
+          f = feet[k];
+        const kick = side * Math.sin(m.stroke * 2);
+        const ankleY = mix(f.y, hip - 0.62 + 0.48 * w + 0.09 * kick, swim);
+        const ankleZ = mix(f.z, 0.18 + 0.48 * w, swim);
+        const dy = hip - ankleY,
+          dz = -ankleZ;
+        const d = Math.min(0.73, Math.hypot(dy, dz));
+        // Solve the hip/knee triangle for the original 39 and 34 cm bones.
+        const thigh =
+          Math.atan2(dz, dy) + Math.acos(Math.min(1, (d * d + 0.39 ** 2 - 0.34 ** 2) / (0.78 * d)));
+        const kneeY = hip - 0.39 * Math.cos(thigh),
+          kneeZ = -0.39 * Math.sin(thigh);
+        const shin = Math.atan2(kneeZ - ankleZ, kneeY - ankleY);
+        joint(leg, hip, 0, thigh - Math.atan2(0.015, 0.39), 0.86);
+        joint(leg + 1, kneeY, kneeZ, shin + Math.atan2(0.03, 0.34), 0.47, -0.015);
+        joint(leg + 2, ankleY, ankleZ, -f.lift * 0.65 * w - jump * 0.18 - swim * 0.8, 0.13, 0.015);
+
+        const armSwing = (side === m.lead ? -1 : 1) * 0.85;
+        const swing = mix(
+          Math.sin(cadence - (Math.PI * 0.62) / (1.62 + 0.86 * run)) *
+            -side *
+            w *
+            (0.48 + 0.32 * run),
+          armSwing,
+          jump
+        );
+        const stroke = m.stroke + (k ? Math.PI : 0);
+        const shoulderY = hip + 0.475 * Math.cos(lean),
+          shoulderZ = 0.475 * Math.sin(lean);
+        const arm = mix(
+          swing - 0.08 - 0.28 * w * run + 0.04 * breath + load * 0.25,
+          mix(0.65 + 0.35 * Math.cos(stroke), 0.75 + 1.6 * Math.sin(stroke), w),
+          swim
+        );
+        const bend = mix(
+          0.16 + w * (0.26 + 0.67 * run) + jump * 0.6,
+          0.65 + 0.24 * Math.sin(stroke),
+          swim
+        );
+        joint(leg + 3, shoulderY, shoulderZ, arm - Math.atan2(0.028, 0.295), 1.335);
+        joint(
+          leg + 4,
+          shoulderY - 0.296 * Math.cos(arm),
+          shoulderZ - 0.296 * Math.sin(arm),
+          arm + bend - Math.atan2(0.064, 0.25),
+          1.04,
+          -0.028
+        );
+      }
+      return bones;
+    }
+    return pose;
+  }
+
+  // One cached mesh, one upload per visible player, one draw call. Leave
+  // the static NPC meshes and the shared city shader untouched.
+  function create({ gl, draw, personModel }) {
+    const parts = [],
+      pose = skeleton();
+    let source, vertices;
+    const model = personModel('#d77d5a', '#b68263', 1, false, {
+      part(g, id) {
+        parts.push({ start: g.data.length, id });
+      },
+      upload(g) {
+        source = new Float32Array(g.data);
+        vertices = source.slice();
+        parts.push({ start: source.length });
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
+        return { buf, n: vertices.length / 9 };
+      },
+    });
+    return game => {
+      const m = game.motion,
+        p = game.inside || game.player;
+      const bones = pose(m, game.time);
+      for (let k = 0; k < parts.length - 1; k++) {
+        const part = parts[k],
+          j = part.id * 4,
+          c = bones[j],
+          s = bones[j + 1];
+        for (let i = part.start; i < parts[k + 1].start; i += 9) {
+          const y = source[i + 1],
+            z = source[i + 2];
+          vertices[i + 1] = c * y - s * z + bones[j + 2];
+          vertices[i + 2] = s * y + c * z + bones[j + 3];
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, model.buf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices);
+      draw(model, p.x, floor(p, game.inside) + 0.005 + m.height, p.z, p.h);
+    };
+  }
+  return { create, skeleton, stride };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderPlayer;
+
     </script>
     <script>
       function createRenderer(canvas) {
@@ -7035,6 +7443,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
   const { carModel, speedboat, helicopter, blades, motorcycle, rider, personModel, patrolLivery } =
     models;
 
+  const drawPlayer = PCRenderPlayer.create({ gl, draw, personModel });
   const cam = PCRenderCamera.createCamera({ canvas, buildings, angle });
   const { night, buildHeadlights, drawBar } = PCRenderLighting;
   const MESH_ATTRS = ['pos', 'col', 'uv', 'mat'];
@@ -7081,8 +7490,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     for (let i = 0; i < MESH_ATTRS.length; i++) gl.enableVertexAttribArray(mu[MESH_ATTRS[i]]);
 
     if (!intro && game.room) {
-      const r = game.room,
-        q = game.inside;
+      const r = game.room;
       draw(cached('room' + r.id, () => interior(r)));
       draw(
         cached('host' + r.id, () => personModel(r.color, '#b18164', 2)),
@@ -7091,14 +7499,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         -3.35,
         Math.PI
       );
-      draw(
-        cached('player', () => personModel('#d77d5a', '#b68263', 1)),
-        q.x,
-        0.04,
-        q.z,
-        q.h,
-        q.walk
-      );
+      drawPlayer(game);
       for (let i = 0; i < MESH_ATTRS.length; i++) gl.disableVertexAttribArray(mu[MESH_ATTRS[i]]);
       return;
     }
@@ -7240,15 +7641,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         );
       }
 
-    if (!v && !intro)
-      draw(
-        cached('player', () => personModel('#d77d5a', '#b68263', 1)),
-        p.x,
-        0.19,
-        p.z,
-        p.h,
-        p.walk
-      );
+    if (!v && !intro) drawPlayer(game);
 
     if (!intro) {
       const o = game.objective();
@@ -7381,6 +7774,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
   document
     .querySelectorAll('[data-cmd]')
     .forEach(b => (b.onclick = () => onCommand(b.dataset.cmd)));
+  // Trigger on contact even with the other thumb holding the stick.
+  // Screen readers and keyboard activation send a click without a pointer.
+  const jump = document.getElementById('touchJump');
+  jump.onpointerdown = e => {
+    if (e.button === 0) onCommand('jump');
+  };
+  jump.onclick = e => {
+    if (e.detail === 0) onCommand('jump');
+  };
 
   // --- Optional Mouse Drag Steering & On-Foot Pointer Look ---
 
@@ -7481,6 +7883,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     }
     if (!dialog && actions[e.code]) {
       e.preventDefault();
+      if (e.code === 'Space' && !getVehicle()) {
+        if (!e.repeat) onCommand('jump');
+        return;
+      }
       if (!e.repeat && !pressed.has(e.code))
         pressed.set(e.code, e.code === 'Space' && getVehicle()?.heli ? 'rise' : actions[e.code]);
     }
@@ -8358,7 +8764,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
           '<div class="controls">' +
           [
             ['Drive or walk', 'W A S D / arrows'],
-            ['Brake or sprint', 'Space / Shift'],
+            ['Jump / sprint on foot', 'Space / Shift'],
+            ['Swim / swim faster', 'Move into the sea / Shift'],
+            ['Brake in a vehicle', 'Space'],
             ['Helicopter climb / descend', 'Space / C'],
             ['Board, take or exit a vehicle', 'Enter or F'],
             ['Talk, collect, or deliver', 'E'],
@@ -8577,6 +8985,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       touchBoard: document.querySelector('#touch [data-cmd=car]'),
       touchLights: $('touchLights'),
       touchBrake: document.querySelector('#touch [data-hold=brake]'),
+      touchJump: $('touchJump'),
       context: $('context'),
       notification: $('notification'),
       pin: $('pin'),
@@ -8646,11 +9055,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
             (game.marine.length ? ' · MARINE' : '')
         );
       const foot = !v;
-      const running = foot && getInput().isSprinting();
+      const swimming = game.swimming;
+      const running = foot && !swimming && getInput().isSprinting();
       const icon = foot
-        ? running
-          ? 'run'
-          : 'walk'
+        ? swimming
+          ? 'swim'
+          : running || game.motion.air
+            ? 'run'
+            : 'walk'
         : v.heli
           ? 'heli'
           : v.boat
@@ -8668,9 +9080,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       setText(
         hud.gear,
         foot
-          ? running
-            ? 'RUN'
-            : 'WALK'
+          ? swimming
+            ? 'SWIM'
+            : game.motion.air
+              ? 'JUMP'
+              : running
+                ? 'RUN'
+                : 'WALK'
           : v.heli
             ? Math.round(v.alt) + ' m'
             : Math.abs(v.speed) < 0.35
@@ -8682,11 +9098,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       setText(
         hud.motionHint,
         foot
-          ? running
-            ? 'Release to walk'
-            : coarseQuery.matches
-              ? 'Hold Sprint'
-              : 'Shift to sprint'
+          ? swimming
+            ? coarseQuery.matches
+              ? 'Hold Fast'
+              : 'Shift for speed'
+            : running
+              ? 'Release to walk'
+              : coarseQuery.matches
+                ? 'Hold Sprint'
+                : 'Shift to sprint'
           : v.heli
             ? 'Helicopter'
             : v.policeBoat
@@ -8760,7 +9180,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         prevLightsPressed = lightsPressed;
         hud.touchLights.setAttribute('aria-pressed', lightsPressed);
       }
-      setText(hud.touchBrake, v ? 'Brake' : 'Sprint');
+      setText(hud.touchBrake, v ? 'Brake' : swimming ? 'Fast' : 'Sprint');
+      const hideJump = !foot || swimming;
+      if (hud.touchJump.hidden !== hideJump) hud.touchJump.hidden = hideJump;
       const brakeHidden = !!v?.heli;
       if (brakeHidden !== prevBrakeHidden) {
         prevBrakeHidden = brakeHidden;
@@ -8795,6 +9217,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
               : 'Walk to ' + r.host + ' at the counter';
         } else prompt = '<kbd>' + use + '</kbd> Enter ' + r.label;
       }
+      if (game.motion.air) prompt = '';
+      else if (swimming && !nearby) prompt = 'Swim to shore or approach a boat';
       if (prompt !== prevContext) {
         prevContext = prompt;
         hud.context.innerHTML = prompt;
@@ -9038,7 +9462,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       'On foot',
       matchMedia('(any-pointer:coarse)').matches
         ? 'Drag to walk. Tap Board beside a vehicle.'
-        : 'WASD or arrows to walk · Shift to sprint · Enter to ride'
+        : 'WASD to walk · Shift to sprint · Space to jump · F to ride'
     );
   }
 
@@ -9052,6 +9476,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       return;
     }
     if (dialog) return;
+    if (cmd === 'jump') {
+      game.jump();
+      return;
+    }
     if (cmd === 'lights' && game.vehicle && !game.vehicle.boat && !game.vehicle.heli) {
       game.vehicle.lightsOff = !game.vehicle.lightsOff;
       game.notify(game.vehicle.lightsOff ? 'Headlights off' : 'Headlights on');
@@ -9072,15 +9500,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
                     : game.vehicle.bike
                       ? 'Motorcycle'
                       : 'Driving'
-              : 'On foot',
-            game.vehicle ? 'F to dismount or exit' : 'Walk beside a vehicle and press F or Enter.'
+              : game.swimming
+                ? 'Swimming'
+                : 'On foot',
+            game.vehicle
+              ? 'F to dismount or exit'
+              : game.swimming
+                ? 'Swim to shore or board a nearby boat.'
+                : 'Walk beside a vehicle and press F or Enter.'
           );
         look = game.player.h;
         renderer.reset();
         saveManager.save();
       }
     }
-    if (cmd === 'act') {
+    if (cmd === 'act' && !game.motion.air && !game.swimming) {
       if (game.prioritizeStreetObjective()) game.interact();
       else if (game.room && game.atHost()) ui.show('talk');
       else if (game.room || game.entrance()) {

@@ -99,14 +99,15 @@ const PCRenderCamera = (() => {
       } else {
         const yaw = followH,
           back = v ? 11.8 : 5.9,
-          side = v ? 0 : 0.58,
+          side = v ? 0 : 0.58 * Math.min(1, Math.max(0, (aspect - 0.5) * 2)),
           cx = Math.cos(yaw),
           sz = Math.sin(yaw);
         _e[0] = p.x - sz * back + cx * side;
-        _e[1] = v ? 3.85 : 3.05;
+        const lift = v ? 0 : (game.motion?.height || 0) * 0.32 - (game.motion?.swim || 0) * 1.05;
+        _e[1] = v ? 3.85 : 3.05 + lift;
         _e[2] = p.z + cx * back + sz * side;
         _t[0] = p.x + sz * 4 + cx * side;
-        _t[1] = v ? 1.9 : 1.38;
+        _t[1] = v ? 1.9 : 1.38 + lift;
         _t[2] = p.z - cx * 4 + sz * side;
         lens = v ? 0.52 + Math.min(0.055, Math.abs(v.speed) * 0.002) : 0.51;
       }
@@ -115,7 +116,7 @@ const PCRenderCamera = (() => {
       const exterior = !intro && !game.room;
       function constrain(position, aim) {
         const from = { x: position[0], z: position[2] };
-        const height = (v?.alt || 0) + 1.1;
+        const height = (v?.alt || game.motion?.height || 0) + 1.1;
         let t = 0;
         for (const b of buildings) {
           const end = intersection(from, p, b, 0.22);

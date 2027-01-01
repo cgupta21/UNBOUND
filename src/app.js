@@ -163,7 +163,7 @@
       'On foot',
       matchMedia('(any-pointer:coarse)').matches
         ? 'Drag to walk. Tap Board beside a vehicle.'
-        : 'WASD or arrows to walk · Shift to sprint · Enter to ride'
+        : 'WASD to walk · Shift to sprint · Space to jump · F to ride'
     );
   }
 
@@ -177,6 +177,10 @@
       return;
     }
     if (dialog) return;
+    if (cmd === 'jump') {
+      game.jump();
+      return;
+    }
     if (cmd === 'lights' && game.vehicle && !game.vehicle.boat && !game.vehicle.heli) {
       game.vehicle.lightsOff = !game.vehicle.lightsOff;
       game.notify(game.vehicle.lightsOff ? 'Headlights off' : 'Headlights on');
@@ -197,15 +201,21 @@
                     : game.vehicle.bike
                       ? 'Motorcycle'
                       : 'Driving'
-              : 'On foot',
-            game.vehicle ? 'F to dismount or exit' : 'Walk beside a vehicle and press F or Enter.'
+              : game.swimming
+                ? 'Swimming'
+                : 'On foot',
+            game.vehicle
+              ? 'F to dismount or exit'
+              : game.swimming
+                ? 'Swim to shore or board a nearby boat.'
+                : 'Walk beside a vehicle and press F or Enter.'
           );
         look = game.player.h;
         renderer.reset();
         saveManager.save();
       }
     }
-    if (cmd === 'act') {
+    if (cmd === 'act' && !game.motion.air && !game.swimming) {
       if (game.prioritizeStreetObjective()) game.interact();
       else if (game.room && game.atHost()) ui.show('talk');
       else if (game.room || game.entrance()) {

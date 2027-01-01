@@ -227,7 +227,10 @@ test('pedestrian conversation, world boundaries, and guarded save recovery', () 
   assert.equal(g.notice.title, 'Sol');
   place(g, { x: -40, z: 40 });
   run(g, 5, { left: true });
-  assert.ok(g.player.x >= -41);
+  assert.ok(g.swimming && g.player.x < -42.5 && g.player.x >= -130);
+  place(g, { x: -129, z: 40 });
+  run(g, 1, { left: true });
+  assert.ok(g.player.x >= -130 && g.player.x < -129.9);
   const malformed = new PC.Game({
     v: 1,
     player: { x: Infinity, z: NaN },

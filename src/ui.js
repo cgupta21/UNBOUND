@@ -219,7 +219,9 @@ const PCUI = (() => {
           '<div class="controls">' +
           [
             ['Drive or walk', 'W A S D / arrows'],
-            ['Brake or sprint', 'Space / Shift'],
+            ['Jump / sprint on foot', 'Space / Shift'],
+            ['Swim / swim faster', 'Move into the sea / Shift'],
+            ['Brake in a vehicle', 'Space'],
             ['Helicopter climb / descend', 'Space / C'],
             ['Board, take or exit a vehicle', 'Enter or F'],
             ['Talk, collect, or deliver', 'E'],
@@ -438,6 +440,7 @@ const PCUI = (() => {
       touchBoard: document.querySelector('#touch [data-cmd=car]'),
       touchLights: $('touchLights'),
       touchBrake: document.querySelector('#touch [data-hold=brake]'),
+      touchJump: $('touchJump'),
       context: $('context'),
       notification: $('notification'),
       pin: $('pin'),
@@ -507,11 +510,14 @@ const PCUI = (() => {
             (game.marine.length ? ' · MARINE' : '')
         );
       const foot = !v;
-      const running = foot && getInput().isSprinting();
+      const swimming = game.swimming;
+      const running = foot && !swimming && getInput().isSprinting();
       const icon = foot
-        ? running
-          ? 'run'
-          : 'walk'
+        ? swimming
+          ? 'swim'
+          : running || game.motion.air
+            ? 'run'
+            : 'walk'
         : v.heli
           ? 'heli'
           : v.boat
@@ -529,9 +535,13 @@ const PCUI = (() => {
       setText(
         hud.gear,
         foot
-          ? running
-            ? 'RUN'
-            : 'WALK'
+          ? swimming
+            ? 'SWIM'
+            : game.motion.air
+              ? 'JUMP'
+              : running
+                ? 'RUN'
+                : 'WALK'
           : v.heli
             ? Math.round(v.alt) + ' m'
             : Math.abs(v.speed) < 0.35
@@ -543,11 +553,15 @@ const PCUI = (() => {
       setText(
         hud.motionHint,
         foot
-          ? running
-            ? 'Release to walk'
-            : coarseQuery.matches
-              ? 'Hold Sprint'
-              : 'Shift to sprint'
+          ? swimming
+            ? coarseQuery.matches
+              ? 'Hold Fast'
+              : 'Shift for speed'
+            : running
+              ? 'Release to walk'
+              : coarseQuery.matches
+                ? 'Hold Sprint'
+                : 'Shift to sprint'
           : v.heli
             ? 'Helicopter'
             : v.policeBoat
@@ -621,7 +635,9 @@ const PCUI = (() => {
         prevLightsPressed = lightsPressed;
         hud.touchLights.setAttribute('aria-pressed', lightsPressed);
       }
-      setText(hud.touchBrake, v ? 'Brake' : 'Sprint');
+      setText(hud.touchBrake, v ? 'Brake' : swimming ? 'Fast' : 'Sprint');
+      const hideJump = !foot || swimming;
+      if (hud.touchJump.hidden !== hideJump) hud.touchJump.hidden = hideJump;
       const brakeHidden = !!v?.heli;
       if (brakeHidden !== prevBrakeHidden) {
         prevBrakeHidden = brakeHidden;
@@ -656,6 +672,8 @@ const PCUI = (() => {
               : 'Walk to ' + r.host + ' at the counter';
         } else prompt = '<kbd>' + use + '</kbd> Enter ' + r.label;
       }
+      if (game.motion.air) prompt = '';
+      else if (swimming && !nearby) prompt = 'Swim to shore or approach a boat';
       if (prompt !== prevContext) {
         prevContext = prompt;
         hud.context.innerHTML = prompt;

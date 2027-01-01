@@ -174,7 +174,11 @@ const PCPolice = (() => {
       o !== u &&
       dist(candidate, o) < 5.7 &&
       collision.vehicleGap(candidate, o) < Math.min(0, collision.vehicleGap(u, o));
-    if (!moored.some(blocked) && !g.marine.some(blocked) && !blocked(g.vehicle))
+    if (
+      !moored.some(blocked) &&
+      !g.marine.some(blocked) &&
+      (g.vehicle ? !blocked(g.vehicle) : collision.hullGap(g.player, candidate) >= 0.4)
+    )
       Object.assign(u, candidate);
   }
 
@@ -195,7 +199,7 @@ const PCPolice = (() => {
         alt: 15,
         id: 801,
       };
-    const count = g.vehicle?.boat ? (w.level >= 5 ? 2 : 1) : 0;
+    const count = g.vehicle?.boat || g.swimming ? (w.level >= 5 ? 2 : 1) : 0;
     const moored = count ? g.cars.filter(c => c.boat && c !== g.vehicle) : [];
     if (count && g.harborBoat) moored.push(g.harborBoat);
     if (g.marine.length > count) g.marine.length = count;
@@ -447,6 +451,7 @@ const PCPolice = (() => {
         !g.alert.seen ||
         g.inside ||
         g.vehicle?.boat ||
+        g.swimming ||
         g.vehicle?.alt >= 3 ||
         !nav.anchor ||
         dist(nav.anchor, goal) > 4 ||
@@ -620,6 +625,7 @@ const PCPolice = (() => {
       p = g.player;
     if (g.inside || !g.alert.seen) return false;
     const close = (unit, range) => dist(unit, p) < range && visible(g, unit, p);
+    if (g.swimming) return g.marine.some(m => close(m, 4.5));
     if (v?.boat)
       return (
         (v.waterSpeed ?? Math.abs(v.speed)) < 6 &&
@@ -691,6 +697,7 @@ const PCPolice = (() => {
       g.inside = null;
       const release = placement.footSpot(g, { x: 9.5, z: 32 });
       Object.assign(p, release, { h: 0, car: null, walk: 0 });
+      g.resetMotion();
       g.busted = { fine };
       clearPursuit(g, makeCar);
       g.notice = null;
@@ -810,13 +817,14 @@ const PCPolice = (() => {
       const a = s.pursuit?.air;
       if (s.alert >= 4 && valid(a) && [a.h, a.alt].every(Number.isFinite))
         g.air = { x: a.x, z: a.z, h: a.h, alt: clamp(a.alt, 8, 90), id: 801 };
-      if (g.vehicle?.boat && Array.isArray(s.pursuit?.marine)) {
+      if ((g.vehicle?.boat || g.swimming) && Array.isArray(s.pursuit?.marine)) {
         const marine = s.pursuit.marine
           .slice(0, s.alert >= 5 ? 2 : 1)
           .filter(m => sea(m) && Number.isFinite(m.h))
           .map(m => ({ ...m, boat: true }))
           .filter(
             (m, i, all) =>
+              (!g.swimming || collision.hullGap(g.player, m) >= 0.4) &&
               !g.cars.some(o => o.boat && collision.vehicleGap(m, o) < -1e-6) &&
               (!g.harborBoat || collision.vehicleGap(m, g.harborBoat) >= 0) &&
               (!i || collision.vehicleGap(m, all[0]) >= 0)

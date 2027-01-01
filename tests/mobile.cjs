@@ -63,7 +63,10 @@ async function main() {
       }
       if (scenario === 'boat') {
         const start = await state();
-        await hold(['#stick', '[data-hold=brake]'], 0.2);
+        await hold(['#stick', '[data-hold=brake]', '#touchJump'], 0.2);
+        assert.equal(await p.locator('#gear').innerText(), 'JUMP');
+        await p.evaluate(() => step(0.8));
+        assert.equal(await p.locator('#gear').innerText(), 'WALK');
         assert.ok((await state()).player.z < start.player.z);
       } else {
         await p.evaluate(kind => {

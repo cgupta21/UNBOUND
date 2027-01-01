@@ -6,6 +6,7 @@ const PC = (() => {
   const police = typeof PCPolice !== 'undefined' ? PCPolice : require('./police.js');
   const missions = typeof PCMissions !== 'undefined' ? PCMissions : require('./missions.js');
   const npc = typeof PCNpc !== 'undefined' ? PCNpc : require('./npc.js');
+  const motion = typeof PCMotion !== 'undefined' ? PCMotion : require('./motion.js');
 
   const {
     xs,
@@ -35,7 +36,6 @@ const PC = (() => {
   // --- Collision & Pathfinding Wrappers ---
 
   const allowed = (p, r) => collision.allowed(p, r, solids);
-  const move = (p, dx, dz, r) => collision.move(p, dx, dz, r, solids);
   function roomFree(id, x, z) {
     const mall = id === 'mall';
     return (
@@ -70,6 +70,7 @@ const PC = (() => {
         { ...car(6, 265, 88, Math.PI, '#cf6959'), bike: true }
       );
       this.player = { x: 3.25, z: 48, h: 0, car: 0, walk: 0 };
+      this.motion = motion.create();
       this.traffic = [];
       this.pendingTraffic = [];
       this.retryTraffic = 0;
@@ -104,6 +105,16 @@ const PC = (() => {
     get vehicle() {
       return this.player.car === null ? null : this.cars[this.player.car];
     }
+    get swimming() {
+      return !this.vehicle && !this.inside && !this.motion.air && motion.water(this.player);
+    }
+    jump() {
+      return motion.jump(this);
+    }
+    resetMotion() {
+      this.motion = motion.create();
+      this.player.walk = 0;
+    }
     validateStart() {
       const v = this.vehicle;
       if (v) {
@@ -117,6 +128,7 @@ const PC = (() => {
         this.syncDriver();
       } else if (
         !this.inside &&
+        !motion.coast(this.player.x, this.player.z) &&
         (!placement.freeFoot(this, this.player) ||
           (this.officer && dist(this.player, this.officer) < 0.72 - 1e-6))
       ) {
@@ -138,6 +150,7 @@ const PC = (() => {
       this.clock = 18.55;
       Object.assign(car, spot, { speed: 0, steer: 0 });
       vehicles.enterVehicle(car, this.player);
+      this.resetMotion();
       return true;
     }
     notify(title, detail = '') {
@@ -163,6 +176,7 @@ const PC = (() => {
       missions.endJob(this);
     }
     advance() {
+      if (this.motion.air || this.swimming) return false;
       return missions.advance(this);
     }
     entrance() {
@@ -178,6 +192,7 @@ const PC = (() => {
       return this.inside && dist(this.inside, { x: 0, z: 4.2 }) < 1.9;
     }
     doorway() {
+      if (this.motion.air || this.swimming) return false;
       if (this.inside) {
         if (!this.atExit()) return false;
         const exit = placement.footSpot(this, { x: this.room.x, z: this.room.z });
@@ -192,6 +207,7 @@ const PC = (() => {
         Object.assign(this.player, { x: r.x, z: r.z });
         this.notify(r.label, 'Walk to ' + r.host + ' and press E to talk.');
       }
+      this.resetMotion();
       this.dirty = true;
       return true;
     }
@@ -199,6 +215,8 @@ const PC = (() => {
       return police.nearbyPatrolBoat(this);
     }
     takePoliceBoat(unit) {
+      if (this.motion.air || this.busted) return false;
+      this.resetMotion();
       return police.takePoliceBoat(this, unit, car);
     }
     nearestCar() {
@@ -210,6 +228,7 @@ const PC = (() => {
       ]
         .filter(
           c =>
+            (!this.swimming || c.boat) &&
             !(c.heli && c.alt > 0.05) &&
             dist(this.player, c) < (c.boat ? 8 : 4.8) &&
             !buildings.some(b => collision.intersection(this.player, c, b) >= 0)
@@ -249,7 +268,7 @@ const PC = (() => {
     toggleCar(allowTakeover = true) {
       const p = this.player,
         v = this.vehicle;
-      if (this.inside) return false;
+      if (this.inside || this.motion.air || this.busted) return false;
       if (v?.heli && v.alt > 0.05) {
         this.notify('Land before exiting', 'Hold C over clear ground.');
         return false;
@@ -257,15 +276,21 @@ const PC = (() => {
       if (v?.boat) {
         const unit = this.nearbyPatrolBoat();
         if (allowTakeover && unit && !v.policeBoat) return this.takePoliceBoat(unit);
-        if (v.x < -47) {
-          this.notify('Return to shore', 'Bring the boat alongside the beach to disembark.');
+        if (v.x < -47 && Math.abs(v.speed) > 0.6) {
+          this.notify('Slow down to swim', 'Stop the boat or return to shore.');
           return false;
         }
       }
       if (v) {
         const s = vehicles.findExitSpot(v, {
           clearExit: s =>
-            collision.clearPath(v, s, 0.4, solids) &&
+            (v.boat && v.x < -47
+              ? s.x >= -129.6 &&
+                s.z >= -210.6 &&
+                s.z <= 140.6 &&
+                motion.coast(s.x, s.z) &&
+                !collision.crossesCircle(v, s, { x: -91, z: -65 }, 1)
+              : collision.clearPath(v, s, 0.4, solids)) &&
             (!this.officer || dist(s, this.officer) >= 0.72),
           traffic: this.traffic,
           cars: this.cars,
@@ -273,10 +298,18 @@ const PC = (() => {
           harborBoat: this.harborBoat,
         });
         if (!s) {
-          this.notify(v.boat ? 'Find a clear path to shore' : 'Find room to open the door');
+          this.notify(
+            v.boat
+              ? v.x < -47
+                ? 'Find room to swim'
+                : 'Find a clear path to shore'
+              : 'Find room to open the door'
+          );
           return false;
         }
         vehicles.exitVehicle(v, p, s);
+        this.resetMotion();
+        if (this.swimming) this.motion.swim = 1;
         this.dirty = true;
         return true;
       }
@@ -289,10 +322,12 @@ const PC = (() => {
       if (this.traffic.includes(c)) c = this.takeTraffic(c);
       if (!c) return false;
       vehicles.enterVehicle(c, p);
+      this.resetMotion();
       this.dirty = true;
       return true;
     }
     interact() {
+      if (this.motion.air || this.swimming) return;
       if (this.atStreetObjective()) {
         this.advance();
         return;
@@ -395,18 +430,7 @@ const PC = (() => {
           this.patrolTick(dt);
           if (this.busted) return;
         }
-        const p = this.inside,
-          dx = Number(!!input.right) - Number(!!input.left),
-          dz = Number(!!input.down) - Number(!!input.up),
-          len = Math.hypot(dx, dz);
-        if (len) {
-          const step = (dt * (input.brake ? 5.2 : 3.2)) / len;
-          const old = { x: p.x, z: p.z };
-          if (roomFree(p.id, p.x + dx * step, p.z)) p.x += dx * step;
-          if (roomFree(p.id, p.x, p.z + dz * step)) p.z += dz * step;
-          p.walk += dist(p, old) * 4;
-          p.h = Math.atan2(dx, -dz);
-        }
+        motion.step(this, dt, input, 0, null, roomFree);
         missions.tickTimer(this, dt);
         return;
       }
@@ -461,21 +485,7 @@ const PC = (() => {
           v.speed = 0;
         }
         Object.assign(p, { x: v.x, z: v.z, h: v.h });
-      } else if (forward || turn) {
-        const h = viewH + Math.atan2(turn, forward),
-          s = (input.brake ? 6.2 : 3.5) * dt,
-          old = { x: p.x, z: p.z };
-        p.h = h;
-        move(p, Math.sin(h) * s, -Math.cos(h) * s, 0.4);
-        const blocksStep = c => collision.blocksWalk(old, p, c, 0.4);
-        if (
-          nearbyCars(p, 2.75).some(blocksStep) ||
-          this.traffic.some(blocksStep) ||
-          (this.officer && dist(this.officer, p) < Math.min(0.72, dist(this.officer, old)))
-        )
-          Object.assign(p, old);
-        p.walk += dist(p, old) * 4;
-      }
+      } else motion.step(this, dt, input, viewH, nearbyCars, roomFree);
       this.streetTick(dt, nearbyCars);
       this.patrolTick(dt);
       missions.tickTimer(this, dt, 'Try the coastline time trial again from Jobs.');
@@ -483,6 +493,9 @@ const PC = (() => {
     // --- Save Serialization & Recovery ---
 
     save() {
+      // v1 readers spawn at the same latitude on the beach. New readers
+      // validate the optional offshore coordinate against the restored fleet.
+      const offshore = !this.vehicle && !this.inside && this.player.x < -40.6;
       return {
         v: 1,
         inside: this.inside ? { ...this.inside } : null,
@@ -490,7 +503,8 @@ const PC = (() => {
         done: this.done,
         found: this.found,
         clock: this.clock,
-        player: { ...this.player },
+        player: { ...this.player, x: offshore ? -40.6 : this.player.x },
+        ...(offshore ? { coastX: this.player.x } : {}),
         cars: this.cars.map(
           ({
             x,
@@ -721,6 +735,26 @@ const PC = (() => {
         if (safe) Object.assign(this.player, safe);
       }
       if (this.cars.some(c => c.fromHarbor)) this.harborBoat = null;
+      if (
+        !this.vehicle &&
+        !this.inside &&
+        !s.busted &&
+        s.player?.x === -40.6 &&
+        Number.isFinite(s.player.z) &&
+        Number.isFinite(s.coastX) &&
+        motion.coast(s.coastX, s.player.z)
+      ) {
+        const point = { x: s.coastX, z: s.player.z };
+        const blocked = v => collision.hullGap(point, v) < 0.4 - 1e-7;
+        if (
+          !this.cars.some(blocked) &&
+          !this.traffic.some(blocked) &&
+          !(this.harborBoat && blocked(this.harborBoat))
+        ) {
+          Object.assign(this.player, point);
+          if (this.swimming) this.motion.swim = 1;
+        }
+      }
       police.restorePursuit(this, s, car);
 
       if (this.busted) {
