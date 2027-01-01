@@ -103,8 +103,6 @@ const PCRenderEngine = (() => {
           for(int i=0;i<4;i++){
             vec2 front=roadCars[i].zw,delta=world.xz-roadCars[i].xy;
             float along=dot(delta,front),across=dot(delta,vec2(-front.y,front.x));
-            float shadow=1.-smoothstep(.55,1.55,length(vec2((across-.52)/1.35,(along+.4)/2.65)));
-            c*=1.-shadow*.62;
             float reach=max(0.,along-1.9),width=.34+reach*.14;
             float cone=exp(-pow(abs(abs(across)-.74)/width,2.))*smoothstep(1.8,2.8,along)*(1.-smoothstep(5.,27.,along));
             c+=lamps[i]*cone*vec3(.57,.48,.32)*(.8-.28*light);
