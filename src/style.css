@@ -9,7 +9,7 @@ body {
   overflow: hidden;
   background: #222833;
   color: #fff2d6;
-  font-family: 'Bahnschrift', 'Segoe UI', sans-serif;
+  font-family: 'Segoe UI', sans-serif;
 }
 button {
   font: inherit;
@@ -40,9 +40,6 @@ button:hover {
 }
 #shade {
   pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(25, 29, 43, 0.72), rgba(38, 35, 51, 0.24) 41%, transparent 70%),
-    linear-gradient(0deg, rgba(27, 31, 39, 0.36), transparent 26%);
 }
 header {
   position: absolute;
@@ -67,7 +64,7 @@ header {
 .brand svg {
   width: 43px;
   height: 33px;
-  color: #ffce8a;
+  color: var(--mint);
 }
 .topbuttons {
   display: flex;
@@ -80,7 +77,7 @@ header {
 .touchActions button,
 .pad button {
   border: 1px solid #fff3ce55;
-  background: #263336bf;
+  background: var(--glass);
   border-radius: 7px;
   padding: 9px 13px;
 }
@@ -97,7 +94,7 @@ header {
   align-items: center;
   gap: 2px;
   height: 16px;
-  color: #f6c87b;
+  color: var(--mint);
 }
 .soundbars i {
   width: 2px;
@@ -113,13 +110,6 @@ header {
 .soundbars i:nth-child(4) {
   height: 15px;
 }
-.hero {
-  position: absolute;
-  left: 7vw;
-  top: 50%;
-  transform: translateY(-42%);
-  max-width: 72vw;
-}
 .eyebrow,
 small,
 #roadName {
@@ -131,38 +121,11 @@ small,
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #ffd296;
-}
-.eyebrow b {
-  height: 2px;
-  width: 34px;
-  background: currentColor;
-}
-h1 {
-  font:
-    italic 900 clamp(78px, min(10.8vw, 17vh), 168px)/0.73 Georgia,
-    'Times New Roman',
-    serif;
-  letter-spacing: -0.095em;
-  margin: 31px 0 28px -0.045em;
-  text-shadow:
-    0 3px #443f49,
-    0 10px 20px #22213445;
-}
-h1 span {
-  display: block;
-  color: #ffbf8c;
-  margin-left: 0.12em;
+  color: var(--mint);
 }
 p {
   line-height: 1.5;
 }
-.hero p {
-  font-size: clamp(15px, 1.3vw, 21px);
-  text-shadow: 0 1px 5px #252534;
-  margin: 0 0 24px;
-}
-.heroactions,
 .dialogactions {
   display: flex;
   gap: 10px;
@@ -177,7 +140,7 @@ p {
   font-weight: 700;
 }
 .major {
-  background: #ffcf89;
+  background: var(--mint);
   color: #2c3234;
 }
 .major span {
@@ -187,35 +150,6 @@ p {
 .ghost {
   border: 1px solid #f8e9cf66;
   background: #263336a6;
-}
-.location {
-  position: absolute;
-  bottom: 5.5vh;
-  right: 4.5vw;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-shadow: 0 2px 5px #28303e;
-}
-.location i {
-  width: 16px;
-  height: 16px;
-  border: 2px solid #ffcf89;
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-}
-.location small,
-.location strong {
-  display: block;
-}
-.location small {
-  color: #ffce94;
-  margin-bottom: 3px;
-}
-.location strong {
-  font:
-    italic 22px Georgia,
-    serif;
 }
 .playing {
   display: none !important;
@@ -251,13 +185,13 @@ body.live .brand svg {
 #status {
   position: absolute;
   top: 65px;
-  left: 26px;
+  left: 24px;
   display: flex;
   align-items: center;
   gap: 9px;
-  background: #203030d9;
-  border-radius: 4px;
-  padding: 7px 10px;
+  background: var(--glass);
+  border-radius: 8px;
+  padding: 9px 12px;
   font-size: 13px;
   font-weight: 600;
 }
@@ -266,17 +200,17 @@ body.live .brand svg {
   padding-left: 9px;
 }
 #money {
-  color: #ffdc91;
+  color: var(--mint);
 }
 #jobCard {
   position: absolute;
-  top: 74px;
+  top: 65px;
   right: 24px;
   width: 225px;
   text-align: left;
-  background: #1c2e30e8;
+  background: var(--glass);
   border: 0;
-  border-left: 3px solid #efbb76;
+  border-left: 3px solid var(--pink);
   padding: 12px 15px;
   border-radius: 3px 6px 6px 3px;
   box-shadow: 0 4px 18px #1b25252b;
@@ -286,7 +220,7 @@ body.live .brand svg {
   display: block;
 }
 #jobCard strong {
-  font-size: 17px;
+  font-size: 16px;
   margin: 5px 0;
 }
 #jobCard small {
@@ -298,9 +232,9 @@ body.live .brand svg {
 #mapDock {
   position: absolute;
   bottom: 25px;
-  left: 25px;
+  left: 24px;
   width: clamp(134px, 14.5vw, 215px);
-  background: #20302fe8;
+  background: var(--glass);
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid #edddc270;
@@ -332,44 +266,146 @@ body.live .brand svg {
   font-size: 10px;
   letter-spacing: 0.15em;
 }
+/* Shared movement / vehicle instrument */
 #speedBox {
   position: absolute;
-  right: 27px;
-  bottom: 28px;
+  right: 24px;
+  bottom: 25px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  text-shadow:
-    0 2px 8px #202a2d,
-    0 0 3px #202a2d;
+  gap: 13px;
+  padding: 13px 16px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  color: var(--ivory);
+  font-family: 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 16px #09112530;
 }
-#speedBox strong {
-  font:
-    italic 800 clamp(46px, 6vw, 85px)/0.95 Georgia,
-    serif;
-  letter-spacing: -0.07em;
+#speedBox .icon {
+  color: var(--mint);
+  width: 39px;
+  height: 39px;
+  padding: 6px;
+  background: #7eeed51a;
+  border-radius: 10px;
 }
-#speedBox div {
+.readout {
   display: grid;
-  gap: 3px;
+  grid-template-areas: 'speed unit gear' 'speed hint hint';
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 4px 7px;
 }
-#speedBox small {
-  color: #ffdc98;
+#speed {
+  grid-area: speed;
+  min-width: 3ch;
+  text-align: center;
+  font:
+    700 36px/1 'Segoe UI',
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+#unit {
+  grid-area: unit;
+  font-size: 10px;
+  color: var(--mint);
+  letter-spacing: 0.09em;
 }
 #gear {
-  width: max-content;
-  background: #243434c9;
-  border: 1px solid #d9cdb685;
-  border-radius: 3px;
-  padding: 1px 6px;
+  grid-area: gear;
+  justify-self: end;
+  font-weight: 800;
   font-size: 12px;
+  color: var(--pink);
+}
+#motionHint {
+  grid-area: hint;
+  font-size: 13px;
+  line-height: 1.15;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.onFoot .readout {
+  grid-template-areas: 'gear' 'hint';
+  grid-template-columns: auto;
+}
+.onFoot #speed {
+  display: none;
+}
+.onFoot #gear {
+  font-size: 17px;
+  line-height: 1;
+  justify-self: start;
+  color: var(--ivory);
+  letter-spacing: 0.03em;
+}
+.onFoot #unit {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.onFoot #motionHint {
+  color: #d6dfea;
+  font-weight: 500;
+}
+@media (any-pointer: coarse), (max-width: 680px) {
+  #speedBox {
+    right: max(12px, env(safe-area-inset-right));
+    padding: 9px 10px;
+    gap: 8px;
+  }
+  #speedBox .icon {
+    width: 28px;
+    height: 28px;
+    padding: 3px;
+  }
+  .readout {
+    grid-template-areas: 'speed unit gear' 'hint hint hint';
+    gap: 3px 5px;
+  }
+  #speed {
+    font-size: 21px;
+  }
+  #gear {
+    font-size: 11px;
+  }
+  #unit {
+    font-size: 9px;
+  }
+  .onFoot #gear {
+    font-size: 14px;
+  }
+  #motionHint {
+    font-size: 12px;
+  }
+}
+@media (max-width: 355px), (max-height: 480px) {
+  #speedBox {
+    padding: 6px;
+    gap: 5px;
+  }
+  #speedBox .icon {
+    width: 23px;
+    height: 23px;
+    padding: 1px;
+  }
+  #speed {
+    font-size: 18px;
+  }
+  .readout {
+    column-gap: 4px;
+  }
 }
 #context,
 #notification {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  background: #203033eb;
+  background: var(--glass);
   border-radius: 5px;
   text-align: center;
   padding: 9px 16px;
@@ -419,7 +455,7 @@ kbd {
   gap: 12px;
   font-size: 12px;
   text-shadow: 0 1px 4px #132323;
-  background: #263338aa;
+  background: var(--glass);
   border-radius: 5px;
   padding: 5px 9px;
 }
@@ -455,7 +491,7 @@ kbd {
   overflow: auto;
   border: 1px solid #edcea54d;
   border-radius: 12px;
-  background: #203333;
+  background: #142336;
   color: #f7ecd7;
   box-shadow: 0 20px 90px #10171966;
   padding: clamp(16px, 3vw, 30px);
@@ -584,6 +620,9 @@ button {
   user-select: none;
 }
 @media (any-pointer: coarse) {
+  body.live .topbuttons [data-cmd='car'] {
+    display: none !important;
+  }
   body.live #touch {
     display: flex !important;
     position: absolute;
@@ -613,34 +652,13 @@ button {
     bottom: 73px;
     width: 124px;
   }
-  #speedBox {
-    bottom: 77px;
-  }
   #context {
     bottom: 125px;
   }
-  .heroactions button {
-    min-height: 46px;
-  }
 }
 @media (max-width: 680px) {
-  .hero {
-    max-width: 90vw;
-    left: 7vw;
-    top: 56%;
-  }
-  .hero p {
-    font-size: 14px;
-    max-width: 280px;
-  }
   .eyebrow {
     font-size: 10px;
-  }
-  .location {
-    bottom: 3vh;
-  }
-  .location strong {
-    font-size: 17px;
   }
   body.live header {
     left: 12px;
@@ -667,9 +685,6 @@ button {
   #mapDock {
     left: 12px;
   }
-  #speedBox {
-    right: 14px;
-  }
   #notification {
     top: 34%;
   }
@@ -678,9 +693,6 @@ button {
   }
   .controls div {
     padding: 6px 0;
-  }
-  .location small {
-    font-size: 9px;
   }
   .brand {
     font-size: 12px;
@@ -691,10 +703,6 @@ button {
   }
   .job {
     gap: 7px;
-  }
-  .heroactions .major,
-  .heroactions .ghost {
-    padding: 11px 17px;
   }
   .shortcut {
     display: none;
@@ -724,19 +732,6 @@ button {
   vertical-align: middle;
 }
 @media (max-height: 520px) {
-  .hero {
-    top: 53%;
-  }
-  .hero h1 {
-    font-size: 66px;
-    margin: 16px 0;
-  }
-  .hero p {
-    margin-bottom: 10px;
-  }
-  .location {
-    bottom: 16px;
-  }
   #mapDock {
     width: 105px;
   }
@@ -746,49 +741,6 @@ button {
   .panelhead {
     margin-bottom: 8px;
   }
-}
-
-h1.unbound {
-  font:
-    italic 900 clamp(45px, 8.4vw, 136px)/0.95 Bahnschrift,
-    Arial,
-    sans-serif;
-  letter-spacing: -0.065em;
-  color: #ffdcaa;
-  margin: 20px 0 14px;
-}
-body.live header {
-  pointer-events: none;
-}
-.topbuttons button {
-  pointer-events: auto;
-}
-
-.brand svg,
-.eyebrow {
-  color: #74eddd;
-}
-h1.unbound {
-  color: #ffd5ea;
-  text-shadow:
-    2px 3px #9b427c,
-    4px 5px #385f79,
-    0 0 28px #ee5aa483;
-}
-.major {
-  background: #91edde;
-}
-.heroactions {
-  flex-wrap: wrap;
-}
-.hero p {
-  color: #fff1e4;
-}
-#jobCard {
-  border-left-color: #f783c5;
-}
-#panel {
-  background: #243541;
 }
 
 #arrest {
@@ -917,18 +869,6 @@ h1.unbound {
   padding: 5px 12px;
 }
 
-#speedBox strong {
-  font:
-    300 clamp(48px, 6.6vw, 88px)/0.92 'Segoe UI',
-    sans-serif;
-  letter-spacing: -0.075em;
-  font-variant-numeric: tabular-nums;
-}
-#speedBox {
-  border-bottom: 1px solid #fff6;
-  padding-bottom: 6px;
-}
-
 #touchLights[aria-pressed='true'] {
   color: #ffdf9a;
   border-color: #ffdf9a;
@@ -990,9 +930,6 @@ h1.unbound {
     font-size: 8px;
     padding: 3px;
   }
-  #speedBox strong {
-    font-size: 35px;
-  }
   #notification {
     top: 31%;
     max-width: 46vw;
@@ -1014,7 +951,7 @@ h1.unbound {
   max-width: min(31vw, 320px);
   padding: 7px 10px;
   font-size: 13px;
-  background: #203033eb;
+  background: var(--glass);
   color: #ffcf89;
   border-radius: 5px;
 }
@@ -1107,7 +1044,444 @@ h1.unbound {
     font-size: 8px;
     padding: 3px;
   }
-  #speedBox strong {
-    font-size: 35px;
+}
+@media (any-pointer: coarse) and (max-width: 540px) and (min-height: 568px) and (orientation: portrait) {
+  /* Let long job names and multi-line wanted states push notices down. */
+  body.live #hud {
+    display: grid !important;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    padding: 56px 12px calc(194px + env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+  #hud :is(#status, #jobCard, #mapDock, #messages) {
+    position: static;
+    transform: none;
+  }
+  #status,
+  #messages {
+    grid-column: 1/-1;
+  }
+  #messages {
+    justify-self: center;
+  }
+  #jobCard {
+    grid-area: 2/2;
+  }
+  #mapDock {
+    grid-area: 2/1;
+    align-self: start;
+    width: min(29vw, 114px);
+  }
+  #roadName {
+    display: none;
+  }
+}
+@media (max-height: 440px) {
+  #panel[data-view='starts'] {
+    padding: 12px 16px;
+  }
+  #panel[data-view='starts'] h2 {
+    font-size: 28px;
+    margin-top: 2px;
+  }
+  .starts {
+    gap: 6px;
+  }
+  .starts button {
+    padding: 8px 12px;
+  }
+  .starts small {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+  .starts strong {
+    font-size: 16px;
+  }
+}
+@media (max-width: 355px) {
+  body.live .brand {
+    gap: 4px;
+    font-size: 10px;
+  }
+  body.live .brand svg {
+    width: 24px;
+  }
+}
+/* Title screen */
+:root {
+  --mint: #8bf1db;
+  --pink: #ff92b9;
+  --ivory: #fff3dd;
+  --ink: #101d2d;
+  --glass: #112032ed;
+  --edge: #d9fffa38;
+}
+.icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+body:not(.live) .brand {
+  display: none;
+}
+body:not(.live) header {
+  justify-content: flex-end;
+}
+#shade {
+  background:
+    linear-gradient(90deg, #0c1227f2, #201833ad 29%, #2b193535 55%, transparent 77%),
+    linear-gradient(0deg, #0c142ad9, transparent 23%, transparent 78%, #26183c52);
+}
+.hero {
+  position: absolute;
+  inset: 0 0 0 max(7vw, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(26px, 5vh, 60px);
+  width: min(46vw, 78vh, 820px);
+}
+.mast .eyebrow {
+  color: var(--mint);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  font-size: clamp(11px, 1vw, 15px);
+  gap: 15px;
+}
+.mast .eyebrow svg {
+  width: 3.35em;
+  height: 2.45em;
+  color: var(--pink);
+}
+h1 {
+  margin: clamp(16px, 2.4vh, 36px) 0 0 -0.5%;
+  line-height: 0;
+}
+h1 svg {
+  width: 100%;
+  overflow: visible;
+}
+.mast p {
+  font:
+    500 clamp(16px, 1.45vw, 25px)/1.25 'Segoe UI',
+    sans-serif;
+  margin: clamp(10px, 1.6vh, 24px) 0 0;
+  letter-spacing: 0.035em;
+  color: var(--ivory);
+  text-shadow: 0 2px 8px #070718;
+}
+.mast em {
+  font-weight: 700;
+  color: #ffadcc;
+}
+.heroactions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, clamp(334px, 27vw, 470px));
+  gap: 10px;
+}
+.heroactions button,
+.starts button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border: 1px solid #f4edff4d;
+  background: #111b31ce;
+  border-radius: 10px;
+  min-height: 52px;
+  font:
+    600 clamp(15px, 1.1vw, 19px) 'Segoe UI',
+    sans-serif;
+  padding: 8px 18px;
+  color: var(--ivory);
+}
+.heroactions .icon,
+.starts .icon {
+  color: var(--mint);
+}
+.heroactions button:hover,
+.starts button:hover {
+  filter: none;
+  background: #25334a;
+  border-color: var(--mint);
+}
+#begin,
+#newGame {
+  grid-column: 1/-1;
+  font-size: clamp(18px, 1.45vw, 24px);
+  font-weight: 700;
+  min-height: clamp(54px, 7vh, 74px);
+}
+#begin,
+#begin[hidden] + #newGame {
+  background: var(--mint);
+  color: var(--ink);
+  border-color: transparent;
+  box-shadow: 0 6px 28px #69e3c51f;
+}
+#begin:hover,
+#begin[hidden] + #newGame:hover {
+  background: #b6ffeb;
+}
+#begin .icon,
+#begin[hidden] + #newGame .icon {
+  color: inherit;
+}
+.tail {
+  margin-left: auto;
+  width: 18px;
+}
+.location {
+  position: absolute;
+  bottom: max(5vh, env(safe-area-inset-bottom));
+  right: max(4.5vw, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ivory);
+  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0.15em;
+  text-shadow: 0 2px 5px #0c1128;
+}
+.location .icon {
+  color: var(--pink);
+  width: 18px;
+}
+#titleTime {
+  border-left: 1px solid #fff7;
+  padding-left: 12px;
+  color: var(--mint);
+}
+#panel:is([data-view='starts'], [data-view='settings']) {
+  width: min(466px, 100%);
+}
+.starts {
+  display: grid;
+  gap: 10px;
+}
+.starts button {
+  text-align: left;
+  padding-block: 17px;
+}
+.starts svg:first-child {
+  width: 30px;
+  height: 30px;
+}
+.starts #skylineStart svg:first-child {
+  color: var(--pink);
+}
+.starts strong {
+  font-size: 18px;
+}
+.starts small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: #d3dce4;
+  letter-spacing: 0;
+  margin-top: 4px;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--edge);
+}
+.setting button {
+  min-width: 86px;
+  padding: 8px 12px;
+}
+.setting button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--ink);
+}
+.setting button:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+.setting + .panelnote,
+.starts + .panelnote {
+  margin-top: 18px;
+}
+@media (min-width: 800px) and (min-height: 600px) and (pointer: fine) {
+  #panel:is([data-view='starts'], [data-view='settings']) {
+    width: 500px;
+  }
+  #panel[data-view='help'] {
+    width: 732px;
+  }
+  .panelhead {
+    margin-bottom: 22px;
+  }
+  .panelhead .eyebrow {
+    font-size: 11px;
+  }
+  .panelhead h2 {
+    letter-spacing: -0.035em;
+    margin-top: 7px;
+  }
+  .panelnote,
+  .starts small,
+  .job p,
+  .controls div {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .controls {
+    column-gap: 30px;
+    margin-bottom: 16px;
+  }
+  .controls div {
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .controls kbd {
+    font-size: 12px;
+    white-space: nowrap;
+    margin-right: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .heroactions button,
+  .starts button,
+  .tail {
+    transition:
+      background-color 0.18s,
+      border-color 0.18s,
+      transform 0.18s;
+  }
+  .heroactions button:hover,
+  .starts button:hover {
+    transform: translateY(-2px);
+  }
+  button:hover .tail {
+    transform: translateX(3px);
+  }
+  #titleScreen,
+  #panel {
+    animation: arrive 0.26s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+@media (max-height: 580px), (max-width: 740px) {
+  .hero {
+    gap: 20px;
+  }
+  .heroactions {
+    gap: 7px;
+  }
+  .heroactions button,
+  #begin,
+  #newGame {
+    min-height: 44px;
+    font-size: 15px;
+    padding: 7px 12px;
+    gap: 9px;
+  }
+  .heroactions .icon {
+    width: 18px;
+  }
+  .mast .eyebrow {
+    font-size: 10px;
+  }
+  .mast p {
+    font-size: 15px;
+  }
+  .location {
+    font-size: 11px;
+  }
+}
+@media (max-height: 400px) and (min-aspect-ratio: 9/10) {
+  .hero {
+    gap: 12px;
+    width: min(50vw, 88vh);
+  }
+  h1 {
+    margin-top: 8px;
+  }
+  .mast p {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+  .heroactions button {
+    justify-content: center;
+  }
+  .heroactions button:is(#newGame, #begin) {
+    justify-content: flex-start;
+  }
+}
+@media (max-aspect-ratio: 9/10) {
+  #shade {
+    background: linear-gradient(
+      #10162be8,
+      #20163688 24%,
+      transparent 43%,
+      transparent 56%,
+      #11162cba 74%,
+      #0c152afa
+    );
+  }
+  .hero {
+    inset: 0;
+    width: 100%;
+    padding: max(12vh, env(safe-area-inset-top)) 6vw max(11vh, env(safe-area-inset-bottom));
+    align-items: center;
+    justify-content: space-between;
+  }
+  .mast {
+    text-align: center;
+    width: min(100%, 60vh);
+  }
+  .mast .eyebrow {
+    justify-content: center;
+  }
+  .heroactions {
+    width: min(100%, 420px);
+  }
+  .heroactions button {
+    min-height: 50px;
+  }
+  .location {
+    left: 0;
+    right: 0;
+    justify-content: center;
+    bottom: max(3vh, env(safe-area-inset-bottom));
+  }
+  body:not(.live) header {
+    top: max(12px, env(safe-area-inset-top));
+  }
+}
+@media (max-aspect-ratio: 9/10) and (max-height: 670px) {
+  .hero {
+    padding: max(58px, 10vh, calc(env(safe-area-inset-top) + 46px)) 5vw
+      max(8vh, calc(env(safe-area-inset-bottom) + 30px));
+  }
+  .mast .eyebrow,
+  .mast p {
+    display: none;
+  }
+  .heroactions button {
+    min-height: 44px;
+  }
+  .location {
+    bottom: 1.5vh;
   }
 }

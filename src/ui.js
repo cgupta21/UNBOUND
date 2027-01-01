@@ -19,6 +19,8 @@ const PCUI = (() => {
     saveManager,
     map,
     district,
+    audio,
+    startGame,
     onResumeTime,
   }) {
     const panel = $('panel'),
@@ -44,6 +46,88 @@ const PCUI = (() => {
       opener = null;
     }
 
+    function refreshTitle(canContinue) {
+      $('begin').hidden = !canContinue;
+      $('startLabel').textContent = canContinue ? 'Choose Start' : 'New Game';
+      $('titleTime').textContent = clockLabel(getGame().clock);
+    }
+
+    function clockLabel(t) {
+      const hh = Math.floor(t);
+      return String(hh).padStart(2, '0') + ':' + String(Math.floor((t - hh) * 60)).padStart(2, '0');
+    }
+
+    function showStarts() {
+      const returning = !$('begin').hidden;
+      const choices = [
+        ['skylineStart', 'sun', 'Sunset Drive', 'Cruise through Skyline Heights at dusk.'],
+        [
+          'walkStart',
+          'walk',
+          'Start on Foot',
+          returning ? 'Explore from your current location.' : 'Step onto the sands of Coral Beach.',
+        ],
+      ];
+      if (!returning)
+        choices.push(['driveStart', 'car', 'Ocean Drive', 'Start behind the wheel by the hotel.']);
+      body.innerHTML =
+        '<div class="starts">' +
+        choices
+          .map(
+            ([id, icon, name, detail]) =>
+              '<button id="' +
+              id +
+              '" data-ui="start"><svg class="icon" aria-hidden="true"><use href="#' +
+              icon +
+              '"/></svg><span><strong>' +
+              name +
+              '</strong><small>' +
+              detail +
+              '</small></span><svg class="icon tail" aria-hidden="true"><use href="#arrows"/></svg></button>'
+          )
+          .join('') +
+        '</div>' +
+        (returning
+          ? '<p class="panelnote">These starts keep your progress and update your current save.</p>'
+          : '');
+    }
+
+    function showSettings() {
+      body.innerHTML =
+        '<div class="setting">Game audio<button class="ghost" id="audioSetting" aria-label="Game audio" data-ui="audio"></button></div>' +
+        '<div class="setting">Fullscreen<button class="ghost" id="screenSetting" aria-label="Fullscreen" data-ui="fullscreen"></button></div>' +
+        '<p class="panelnote" role="status">Menu motion follows your device’s reduced motion preference.</p>';
+      const sound = $('audioSetting');
+      sound.disabled = $('sound').disabled;
+      sound.setAttribute('aria-pressed', String(!sound.disabled && audio.enabled()));
+      sound.textContent = sound.disabled ? 'Unavailable' : audio.enabled() ? 'On' : 'Off';
+      syncFullscreen();
+    }
+
+    function syncFullscreen() {
+      const screen = $('screenSetting');
+      if (!screen) return;
+      screen.disabled = !document.fullscreenEnabled || !document.documentElement.requestFullscreen;
+      screen.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+      screen.textContent = screen.disabled
+        ? 'Unavailable'
+        : document.fullscreenElement
+          ? 'On'
+          : 'Off';
+    }
+    document.addEventListener('fullscreenchange', syncFullscreen);
+
+    async function toggleFullscreen() {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        if (getDialog() === 'settings')
+          body.querySelector('.panelnote').textContent = 'This browser blocked fullscreen.';
+      }
+      syncFullscreen();
+    }
+
     function show(which) {
       const game = getGame(),
         dialog = getDialog();
@@ -62,12 +146,20 @@ const PCUI = (() => {
         jobs: ['COUNTY DISPATCH', 'Jobs'],
         map: ['UNBOUND', 'City map'],
         help: ['PLAYER GUIDE', 'Controls'],
+        starts: [
+          $('begin').hidden ? 'CHOOSE YOUR START' : 'CURRENT GAME',
+          $('startLabel').textContent,
+        ],
+        settings: ['PREFERENCES', 'Settings'],
         pause: ['UNBOUND', 'Paused'],
         garage: ['PALMA AUTO', 'Paint shop'],
       };
       $('panelTag').textContent = titles[which][0];
       $('panelTitle').textContent = titles[which][1];
       body.replaceChildren();
+      panel.dataset.view = which;
+      if (which === 'starts') showStarts();
+      if (which === 'settings') showSettings();
       if (which === 'talk') {
         const r = game.room,
           o = game.objective();
@@ -241,6 +333,16 @@ const PCUI = (() => {
         return;
       }
       switch (b.dataset.ui) {
+        case 'audio':
+          audio.toggleSetting();
+          break;
+        case 'fullscreen':
+          toggleFullscreen();
+          break;
+        case 'start':
+          close();
+          startGame(b.id);
+          break;
         case 'archive':
           if (saveManager.archive()) close();
           else {
@@ -281,16 +383,25 @@ const PCUI = (() => {
           close();
           setMode('title');
           document.body.classList.remove('live');
-          $('begin').innerHTML = 'Continue game <span>▶</span>';
+          refreshTitle(true);
           setSaved({ ...game.save(), look: getLook() });
-          $('titlePlace').textContent = district(game.cars[0]);
+          $('begin').focus({ preventScroll: true });
           getRenderer().reset();
           break;
       }
     });
 
     $('closePanel').onclick = close;
-    $('helpTitle').onclick = () => show('help');
+    for (const [id, which] of [
+      ['helpTitle', 'help'],
+      ['newGame', 'starts'],
+      ['settingsTitle', 'settings'],
+    ]) {
+      $(id).onclick = () => {
+        $(id).focus({ preventScroll: true });
+        show(which);
+      };
+    }
     $('veil').addEventListener('click', e => {
       if (e.target === $('veil')) close();
     });
@@ -315,6 +426,9 @@ const PCUI = (() => {
       time: $('time'),
       money: $('money'),
       alertState: $('alertState'),
+      speedBox: $('speedBox'),
+      motionHint: $('motionHint'),
+      motionIcon: $('motionIcon'),
       speed: $('speed'),
       unit: $('unit'),
       gear: $('gear'),
@@ -337,6 +451,7 @@ const PCUI = (() => {
     let prevPinLeft = '';
     let prevPinTop = '';
     let prevPinText = '';
+    let prevMotion = '';
     let prevFlying = null;
     let prevLightsHidden = null;
     let prevLightsPressed = null;
@@ -371,15 +486,11 @@ const PCUI = (() => {
         v = game.vehicle,
         o = game.objective(),
         dd = o ? Math.round(PC.dist(p, o)) : 0,
-        t = game.clock,
-        hh = Math.floor(t);
+        t = game.clock;
       const distName = district(p);
       setText(hud.district, distName);
       setText(hud.roadName, distName.toUpperCase());
-      setText(
-        hud.time,
-        String(hh).padStart(2, '0') + ':' + String(Math.floor((t - hh) * 60)).padStart(2, '0')
-      );
+      setText(hud.time, clockLabel(t));
       const alertHidden = !game.alert;
       if (alertHidden !== prevAlertHidden) {
         prevAlertHidden = alertHidden;
@@ -395,19 +506,59 @@ const PCUI = (() => {
             (game.air ? ' · AIR' : '') +
             (game.marine.length ? ' · MARINE' : '')
         );
-      setText(hud.speed, v ? String(Math.round(Math.abs(v.speed) * 3.6)).padStart(3, '0') : 'Foot');
-      setText(hud.unit, v ? 'KM/H' : 'ON FOOT');
+      const foot = !v;
+      const running = foot && getInput().isSprinting();
+      const icon = foot
+        ? running
+          ? 'run'
+          : 'walk'
+        : v.heli
+          ? 'heli'
+          : v.boat
+            ? 'boat'
+            : v.bike
+              ? 'bike'
+              : 'car';
+      if (icon !== prevMotion) {
+        hud.motionIcon.setAttribute('href', '#' + icon);
+        hud.speedBox.classList.toggle('onFoot', foot);
+        prevMotion = icon;
+      }
+      setText(hud.speed, foot ? '' : String(Math.round(Math.abs(v.speed) * 3.6)));
+      setText(hud.unit, foot ? 'ON FOOT' : 'KM/H');
       setText(
         hud.gear,
-        v
-          ? Math.abs(v.speed) < 0.35
-            ? 'P'
-            : v.speed < 0
-              ? 'R'
-              : 'D'
-          : getInput().isSprinting()
+        foot
+          ? running
             ? 'RUN'
             : 'WALK'
+          : v.heli
+            ? Math.round(v.alt) + ' m'
+            : Math.abs(v.speed) < 0.35
+              ? 'P'
+              : v.speed < 0
+                ? 'R'
+                : 'D'
+      );
+      setText(
+        hud.motionHint,
+        foot
+          ? running
+            ? 'Release to walk'
+            : coarseQuery.matches
+              ? 'Hold Sprint'
+              : 'Shift to sprint'
+          : v.heli
+            ? 'Helicopter'
+            : v.policeBoat
+              ? 'Police launch'
+              : v.boat
+                ? 'Speedboat'
+                : v.bike
+                  ? 'Motorcycle'
+                  : v.cruiser
+                    ? 'Cruiser'
+                    : 'Car'
       );
       setText(
         hud.jobType,
@@ -425,7 +576,8 @@ const PCUI = (() => {
       );
       const isCoarse = coarseQuery.matches,
         use = isCoarse ? 'Use' : 'E',
-        entry = isCoarse ? 'Board' : 'F';
+        entry = isCoarse ? 'Board' : 'F',
+        board = isCoarse ? '<kbd>Board</kbd> ' : '<kbd>F</kbd> Board ';
       let prompt = '';
       const streetAction = game.prioritizeStreetObjective(o) && o.mode !== 'gate';
       const nearby = !v && !game.room ? game.nearestCar() : null;
@@ -453,10 +605,9 @@ const PCUI = (() => {
           : npc
             ? '<kbd>' + use + '</kbd> Talk to ' + npc.name
             : nearby
-              ? '<kbd>' +
-                entry +
-                '</kbd> ' +
-                (nearby.a ? 'Take NPC ' + (nearby.bike ? 'motorcycle' : 'car') : 'Board vehicle')
+              ? nearby.a
+                ? '<kbd>' + entry + '</kbd> Take NPC ' + (nearby.bike ? 'motorcycle' : 'car')
+                : board + 'vehicle'
               : '';
       }
       setText(hud.touchBoard, launch ? 'Take boat' : v ? 'Exit' : 'Board');
@@ -482,7 +633,6 @@ const PCUI = (() => {
         document.body.classList.toggle('flying', flying);
       }
       if (v?.heli) {
-        setText(hud.gear, Math.round(v.alt) + ' m');
         prompt = isCoarse
           ? v.alt > 0.05
             ? 'Lower to land'
@@ -493,7 +643,7 @@ const PCUI = (() => {
       }
       if (!streetAction && (launch || (nearby?.boat && nearby === game.nearbyPatrolBoat())))
         prompt = '<kbd>' + entry + '</kbd> Take police launch';
-      if (!streetAction && nearby?.heli) prompt = '<kbd>' + entry + '</kbd> Board helicopter';
+      if (!streetAction && nearby?.heli) prompt = board + 'helicopter';
       const r = game.room || game.entrance();
       if (r && !streetAction) {
         if (game.room) {
@@ -572,6 +722,7 @@ const PCUI = (() => {
 
     return {
       panel,
+      refreshTitle,
       show,
       close,
       updateHud,

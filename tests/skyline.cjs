@@ -26,6 +26,7 @@ const assert = require('node:assert/strict');
     );
     assert.equal(await page.locator('#hotelStart').count(), 0);
     assert.ok(await page.locator('#error').isHidden());
+    await page.locator('#newGame').click();
     await page.locator('#skylineStart').click();
     async function headlights() {
       return page.evaluate(() => {

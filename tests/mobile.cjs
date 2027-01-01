@@ -34,7 +34,10 @@ async function main() {
       const url =
         process.env.UNBOUND_URL || pathToFileURL(path.resolve(__dirname, '../UNBOUND.html')).href;
       await p.goto(url);
+      await p.locator('#newGame').tap();
       await p.locator('#walkStart').tap();
+      assert.equal(await p.locator('[data-cmd=car]:visible').count(), 1);
+      assert.ok(await p.getByRole('button', { name: 'Board', exact: true }).isVisible());
       const cdp = await context.newCDPSession(p);
       async function hold(selectors, seconds) {
         const touchPoints = [];
@@ -83,6 +86,14 @@ async function main() {
       }
       await board.tap();
       await p.evaluate(() => step(0.2));
+      assert.equal(await p.locator('#motionIcon').getAttribute('href'), '#' + scenario);
+      assert.equal(await p.locator('#unit').innerText(), 'KM/H');
+      assert.equal(await p.locator('[data-cmd=car]:visible').count(), 1);
+      assert.ok(await p.getByRole('button', { name: 'Exit', exact: true }).isVisible());
+      assert.equal(
+        await p.locator('#motionHint').innerText(),
+        { car: 'Car', bike: 'Motorcycle', boat: 'Speedboat', heli: 'Helicopter' }[scenario]
+      );
       const lights = p.locator('#touchLights');
       if (scenario === 'car' || scenario === 'bike') {
         await lights.tap();
@@ -96,6 +107,7 @@ async function main() {
       assert.equal(boarded.player.car, { car: 0, bike: 5, boat: 7, heli: 9 }[scenario], scenario);
       await hold(scenario === 'heli' ? ['[data-hold=rise]', '#stick'] : ['#stick'], 1);
       const moving = await state();
+      assert.match(await p.locator('#speed').innerText(), /^(0|[1-9]\d*)$/);
       assert.ok(
         Math.hypot(moving.player.x - boarded.player.x, moving.player.z - boarded.player.z) > 0.1,
         scenario
@@ -107,10 +119,13 @@ async function main() {
       } else {
         // Keep the joystick pushed forward while braking with a second finger.
         await hold(['#stick', '[data-hold=brake]'], 2);
-        assert.equal(await p.locator('#speed').innerText(), '000');
+        assert.equal(await p.locator('#speed').innerText(), '0');
       }
       await board.tap();
       await p.evaluate(() => step(0.2));
+      assert.equal(await p.locator('#motionHint').innerText(), 'Hold Sprint');
+      assert.doesNotMatch(await p.locator('#context').innerText(), /Board\s+Board/i);
+      assert.ok(await p.locator('#speed').isHidden());
       assert.equal((await state()).player.car, null);
       assert.deepEqual(errors, []);
       console.log('Touch passed:', scenario);

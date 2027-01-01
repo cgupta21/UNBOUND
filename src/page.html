@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#182426" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -9 60 60'%3E%3Crect y='-9' width='60' height='60' rx='12' fill='%23101d2d'/%3E%3Cpath fill='%238bf1db' d='M6 23a24 24 0 0 1 48 0Z M5 26h50v3H5z M9 32h42v3H9z M16 38h28v2H16z'/%3E%3C/svg%3E"
+    />
     <title>UNBOUND | Open World</title>
     <style>
       /*STYLES*/
@@ -19,6 +24,43 @@
             d="M6 23a24 24 0 0 1 48 0Z M5 26h50v3H5z M9 32h42v3H9z M16 38h28v2H16z"
             fill="currentColor"
           />
+        </symbol>
+        <symbol id="walk" viewBox="0 0 24 24">
+          <circle cx="14" cy="4" r="2" />
+          <path d="m5 13 2-4 5-2 4 5 4 1m-8-6-2 8 5 3 1 4m-6-7-2 4-4 3" />
+        </symbol>
+        <symbol id="run" viewBox="0 0 24 24">
+          <circle cx="17" cy="4" r="2" />
+          <path d="m6 9 4-2 4 1 3 5 5-2m-8-3-5 7 6 2-3 5m-3-7-3 3-5-2" />
+        </symbol>
+        <symbol id="car" viewBox="0 0 24 24">
+          <path d="M3 17v-6l3-6h12l3 6v6zM3 11h18M5 17v2m14-2v2M6 14h2m8 0h2" />
+        </symbol>
+        <symbol id="bike" viewBox="0 0 24 24">
+          <circle cx="5" cy="16" r="4" />
+          <circle cx="19" cy="16" r="4" />
+          <path d="m5 16 5-7h6l-2-4h-3m5 4 3 7M4 8h4l3 7h3" />
+        </symbol>
+        <symbol id="boat" viewBox="0 0 24 24">
+          <path d="M4 18 2 12l10-3 10 3-3 6M6 11V6h12v5m-6-5V3m0 6v7M2 21l5-2 5 2 5-2 5 2" />
+        </symbol>
+        <symbol id="heli" viewBox="0 0 24 24">
+          <path d="M3 6 4 11l6 1 2-4h4q5 0 6 8H11L4 11m10-3V4M7 4h14m-9 12v4m6-4v4M9 20h12" />
+        </symbol>
+        <symbol id="arrows" viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m8-12 6 6-6 6" /></symbol>
+        <symbol id="pad" viewBox="0 0 24 24">
+          <path
+            d="M8 6h8q4-1 5 4l1 6q0 5-4 2l-3-3H9l-3 3q-4 3-4-2l1-6q1-5 5-4Z M6 11h4m-2-2v4m7-1h.1m2.9-2h.1"
+          />
+        </symbol>
+        <symbol id="sliders" viewBox="0 0 24 24">
+          <path d="M3 7h4m6 0h8M3 17h8m6 0h4" />
+          <circle cx="10" cy="7" r="3" />
+          <circle cx="14" cy="17" r="3" />
+        </symbol>
+        <symbol id="pinIcon" viewBox="0 0 24 24">
+          <path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0Z" />
+          <circle cx="12" cy="10" r="3" />
         </symbol>
       </defs>
     </svg>
@@ -36,19 +78,67 @@
     </header>
     <main id="titleScreen">
       <div class="hero">
-        <div class="eyebrow"><b></b> A COASTAL OPEN WORLD</div>
-        <h1 class="unbound">UNBOUND</h1>
-        <p>No Rules. No Limits. Your World.</p>
-        <div class="heroactions">
-          <button class="major" id="skylineStart">Sunset drive</button
-          ><button class="ghost" id="walkStart">Start on foot</button
-          ><button class="ghost" id="begin">Start driving <span>▶</span></button
-          ><button id="helpTitle" class="ghost">Controls</button>
+        <div class="mast">
+          <div class="eyebrow">
+            <svg aria-hidden="true"><use href="#sun" /></svg>A coastal open world
+          </div>
+          <h1 aria-label="UNBOUND">
+            <svg viewBox="0 0 508 106" aria-hidden="true">
+              <defs>
+                <linearGradient id="chrome" x2="0" y2="1">
+                  <stop stop-color="#fff7dc" />
+                  <stop offset=".52" stop-color="#fff3de" />
+                  <stop offset="1" stop-color="#ffb3cb" />
+                </linearGradient>
+                <g id="word" transform="translate(20 4) skewX(-12)" fill-rule="evenodd">
+                  <path
+                    id="letterU"
+                    d="M0 0h21v64q0 8 8 8h5q8 0 8-8V0h21v66q0 24-25 24H25Q0 90 0 66Z"
+                  />
+                  <path id="letterN" d="M69 0h23l21 47V0h20v90h-22L89 42v48H69Z" />
+                  <path
+                    d="M139 0h40q22 0 22 20v9q0 11-10 15 12 3 12 16v9q0 21-23 21h-41Zm21 17v19h12q8 0 8-7v-5q0-7-8-7Zm0 36v20h14q8 0 8-7v-6q0-7-8-7Z"
+                  />
+                  <path
+                    d="M232 0h15q25 0 25 24v42q0 24-25 24h-15q-24 0-24-24V24q0-24 24-24Zm5 18q-8 0-8 9v36q0 9 8 9h6q8 0 8-9V27q0-9-8-9Z"
+                  />
+                  <use href="#letterU" x="278" />
+                  <use href="#letterN" x="278" />
+                  <path
+                    d="M417 0h36q29 0 29 27v36q0 27-29 27h-36Zm21 18v54h11q12 0 12-12V30q0-12-12-12Z"
+                  />
+                </g>
+              </defs>
+              <use href="#word" y="9" fill="#412340" />
+              <use href="#word" y="5" fill="#e4538e" />
+              <use href="#word" fill="url(#chrome)" />
+            </svg>
+          </h1>
+          <p>No rules. No limits. <em>Your world.</em></p>
         </div>
+        <nav class="heroactions" aria-label="Main menu">
+          <button id="begin" hidden>
+            <svg class="icon" aria-hidden="true"><path fill="currentColor" d="M6 4v16l14-8Z" /></svg
+            >Continue Game<svg class="icon tail" aria-hidden="true"><use href="#arrows" /></svg>
+          </button>
+          <button id="newGame" aria-haspopup="dialog">
+            <svg class="icon" aria-hidden="true"><path d="M4 12h16M12 4v16" /></svg
+            ><span id="startLabel">New Game</span
+            ><svg class="icon tail" aria-hidden="true">
+              <use href="#arrows" />
+            </svg>
+          </button>
+          <button id="settingsTitle" aria-haspopup="dialog">
+            <svg class="icon" aria-hidden="true"><use href="#sliders" /></svg>Settings
+          </button>
+          <button id="helpTitle" aria-haspopup="dialog">
+            <svg class="icon" aria-hidden="true"><use href="#pad" /></svg>Controls
+          </button>
+        </nav>
       </div>
       <div class="location">
-        <i></i>
-        <div><small>ON LOCATION</small><strong id="titlePlace">Ocean Drive</strong></div>
+        <svg class="icon" aria-hidden="true"><use href="#pinIcon" /></svg
+        ><strong id="titlePlace">Ocean Drive</strong><span id="titleTime"></span>
       </div>
     </main>
     <section id="hud" class="playing" aria-label="Game dashboard">
@@ -68,8 +158,11 @@
         <div id="roadName">OCEAN DRIVE</div>
       </div>
       <div id="speedBox">
-        <strong id="speed">000</strong>
-        <div><small id="unit">KM/H</small><span id="gear">P</span></div>
+        <svg class="icon" aria-hidden="true"><use id="motionIcon" href="#car" /></svg>
+        <div class="readout">
+          <small id="unit">KM/H</small><span id="gear">P</span> <strong id="speed">0</strong
+          ><span id="motionHint"></span>
+        </div>
       </div>
       <div id="messages">
         <div id="saveWarning" role="alert"></div>

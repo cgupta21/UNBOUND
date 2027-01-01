@@ -7,6 +7,7 @@ const PCAudio = (() => {
       engine,
       engineGain,
       audioOn = false,
+      autoStart = true,
       toggleId = 0,
       nextNote = 0,
       note = 0;
@@ -22,6 +23,11 @@ const PCAudio = (() => {
     function setSoundLabel() {
       $('soundText').textContent = audioOn ? 'Audio on' : 'Audio off';
       $('sound').setAttribute('aria-label', audioOn ? 'Turn audio off' : 'Turn audio on');
+      const setting = $('audioSetting');
+      if (setting) {
+        setting.setAttribute('aria-pressed', String(audioOn));
+        setting.textContent = audioOn ? 'On' : 'Off';
+      }
     }
 
     function toggle() {
@@ -172,7 +178,16 @@ const PCAudio = (() => {
         // Hidden tabs can stop scheduling frames before the next audio tick.
         if (master) master.gain.value = hidden ? 0 : 0.18;
       },
-      isInitialized: () => !!audioCtx,
+      start() {
+        if (!audioCtx && autoStart) toggle();
+      },
+      enabled: () => (audioCtx ? audioOn : autoStart),
+      toggleSetting() {
+        if (!audioCtx && autoStart) {
+          autoStart = false;
+          setSoundLabel();
+        } else toggle();
+      },
     };
   }
 

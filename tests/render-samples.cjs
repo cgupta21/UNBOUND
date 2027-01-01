@@ -10,7 +10,8 @@ const { url, digest } = require('./release-helpers.cjs');
   try {
     const p = await b.newPage({ viewport: { width: 900, height: 600 } });
     await p.goto(url);
-    await p.locator('#begin').click();
+    await p.locator('#newGame').click();
+    await p.locator('#driveStart').click();
     await p.keyboard.press('Escape');
     console.log(digest());
     const samples = await p.evaluate(async () => {

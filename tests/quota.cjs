@@ -25,7 +25,8 @@ matrix(async browser => {
     }, raw);
     assert.ok(filled.failures > 0 && filled.size > 0);
     await p.reload();
-    await p.locator('#begin').click();
+    if (corrupt) await p.locator('#newGame').click();
+    await p.locator(corrupt ? '#driveStart' : '#begin').click();
     const primary = () => p.evaluate(() => localStorage.getItem('unbound-save-1'));
     const warning = () => p.locator('#saveWarning').textContent();
     await p.keyboard.press('j');

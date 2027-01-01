@@ -165,7 +165,8 @@ async function benchmarkBrowser(software, seconds) {
     });
     const url = pathToFileURL(path.resolve(__dirname, '../UNBOUND.html')).href;
     await page.goto(url);
-    await page.locator('#begin').click();
+    await page.locator('#newGame').click();
+    await page.locator('#driveStart').click();
     const cdp = await page.context().newCDPSession(page);
     const system = await browser.newBrowserCDPSession();
     const processes = async () => (await system.send('SystemInfo.getProcessInfo')).processInfo;

@@ -15,7 +15,8 @@ const path = require('node:path');
     await p.goto(
       process.env.UNBOUND_URL || pathToFileURL(path.resolve(__dirname, '../UNBOUND.html')).href
     );
-    await p.locator('#begin').click();
+    await p.locator('#newGame').click();
+    await p.locator('#driveStart').click();
     await p.locator('#miniButton').click();
     const map = p.locator('#mapFull'),
       snapshot = () =>

@@ -32,7 +32,8 @@ const assert = require('node:assert/strict');
         process.env.UNBOUND_URL || pathToFileURL(path.resolve(__dirname, '../UNBOUND.html')).href;
       await page.goto(url);
       assert.ok(await page.locator('#error').isHidden());
-      await page.locator('#begin').click();
+      await page.locator('#newGame').click();
+      await page.locator('#driveStart').click();
       const seed = await page.evaluate(() => JSON.parse(localStorage.getItem('unbound-save-1')));
       Object.assign(seed.player, { car: null, x, z, h: 0 });
       await page.addInitScript(

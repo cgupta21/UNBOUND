@@ -183,7 +183,7 @@ function createInput({
   window.addEventListener('keydown', e => {
     const dialog = getDialog();
     if (dialog && e.key === 'Tab') {
-      const bs = [...panel.querySelectorAll('button')];
+      const bs = [...panel.querySelectorAll('button:enabled')];
       if (!bs.length) return;
       if (e.shiftKey && (document.activeElement === bs[0] || document.activeElement === panel)) {
         e.preventDefault();

@@ -25,8 +25,6 @@
     input = null,
     graphicsLost = false;
 
-  if (PCSave.isValidSave(saved)) $('begin').innerHTML = 'Continue game <span>▶</span>';
-
   function district(p) {
     return p.x < -8
       ? 'Coral Beach'
@@ -44,7 +42,6 @@
                   ? 'Marina Gardens'
                   : 'Palma District';
   }
-  $('titlePlace').textContent = district(game.cars[0]);
 
   const saveManager = PCSave.createSaveManager({
     getGame: () => game,
@@ -108,17 +105,21 @@
     getRenderer: () => renderer,
     saveManager,
     map,
+    audio,
+    startGame,
     district,
     onResumeTime: () => {
       last = performance.now();
     },
   });
 
+  ui.refreshTitle(PCSave.isValidSave(saved));
+
   // --- Start Controls ---
 
   function start(heading = game.player.h) {
     game.validateStart();
-    if (!audio.isInitialized()) audio.toggle();
+    audio.start();
     mode = 'play';
     document.body.classList.add('live');
     look = heading;
@@ -134,7 +135,9 @@
     saveManager.save();
   }
 
-  $('skylineStart').onclick = () => {
+  function startGame(choice) {
+    if (choice === 'driveStart') return start();
+    if (choice === 'walkStart') return walkStart();
     if (game.busted || (game.vehicle?.heli && game.vehicle.alt > 0.05)) {
       start();
       if (!game.busted) game.notify('Land before exiting', 'Hold C over clear ground.');
@@ -143,12 +146,12 @@
     const ready = game.startSunset();
     start();
     if (ready) game.notify('Sunset drive', 'Skyline Heights');
-  };
+  }
 
   $('begin').onclick = () =>
     start(!game.vehicle && Number.isFinite(saved?.look) ? saved.look : game.player.h);
 
-  $('walkStart').onclick = () => {
+  function walkStart() {
     const ready = saveManager.resetOnFoot(saved);
     const failure = game.notice;
     start();
@@ -162,7 +165,7 @@
         ? 'Drag to walk. Tap Board beside a vehicle.'
         : 'WASD or arrows to walk · Shift to sprint · Enter to ride'
     );
-  };
+  }
 
   // --- Game Commands & Input Bindings ---
 

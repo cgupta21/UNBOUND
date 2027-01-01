@@ -17,6 +17,7 @@ matrix(async (browser, engine) => {
   await p.keyboard.up('c');
   await key('Escape');
   await p.reload();
+  await p.locator('#newGame').click();
   await p.locator('#skylineStart').click();
   await p.waitForFunction(() => !!window.qa);
   const sunset = await p.snapshot();
@@ -317,7 +318,8 @@ matrix(async (browser, engine) => {
       throw new DOMException('full', 'QuotaExceededError');
     };
   });
-  await m.locator('#begin').tap();
+  await m.locator('#newGame').tap();
+  await m.locator('#driveStart').tap();
   await m.locator('#jobCard').tap();
   await m.locator('[data-job=relay]').tap();
   const r = seed(50504);

@@ -112,7 +112,11 @@ function instrumentation() {
   const swaps = [];
   let cdp = await c.newCDPSession(p);
   const startPage = async () => {
-    await p.locator('#begin').click();
+    if (await p.locator('#begin').isVisible()) await p.locator('#begin').click();
+    else {
+      await p.locator('#newGame').click();
+      await p.locator('#driveStart').click();
+    }
     await p.waitForFunction(() => window.audit?.game);
   };
   const stats = async () => {

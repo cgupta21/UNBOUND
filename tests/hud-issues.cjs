@@ -2,11 +2,16 @@
 module.exports = function hudIssues() {
   const rects = [],
     issues = [];
+  const touch = matchMedia('(any-pointer: coarse)').matches;
   for (const e of document.querySelectorAll(
     '.brand,.topbuttons button,#status,#jobCard,#mapDock,#speedBox,#stick,#touch button,#notification,#context,#saveWarning'
   )) {
     const r = e.getBoundingClientRect(),
       name = e.id || e.textContent;
+    if (touch && e.matches('.topbuttons [data-cmd=car]')) {
+      if (r.width) issues.push('Duplicate boarding action');
+      continue;
+    }
     if (
       !r.width &&
       e.matches('.altKey,[hidden],#context:empty,#notification:empty,#saveWarning:empty')

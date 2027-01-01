@@ -44,6 +44,7 @@ async function testBrowserRecovery(browser) {
       };
     });
     await page.goto(url);
+    await page.locator('#newGame').click();
     await page.locator('#walkStart').click();
     await page.waitForFunction(() => window.recoveryAudio?.state === 'running');
     await page.evaluate(() => (window.rejectAudioToggle = true));
@@ -149,7 +150,8 @@ async function testStaleTab(browser) {
     });
     const older = await context.newPage();
     await older.goto(origin);
-    await older.locator('#begin').click();
+    await older.locator('#newGame').click();
+    await older.locator('#driveStart').click();
     await older.keyboard.press('Escape');
 
     const writer = await context.newPage();
@@ -291,7 +293,8 @@ async function main() {
     await p.getByText('Controls', { exact: true }).first().click();
     assert.equal(await p.locator('#panelTitle').innerText(), 'Controls');
     await press('Escape');
-    await p.locator('#begin').click();
+    await p.locator('#newGame').click();
+    await p.locator('#driveStart').click();
     await step(0.2);
     await shot('drive');
     await press('j');
@@ -387,6 +390,7 @@ async function main() {
     console.log('Desktop browser playthrough and motorcycle mounting, riding and exit passed');
     const coast = await browser.newPage({ viewport: { width: 980, height: 680 } });
     await coast.goto(url);
+    await coast.locator('#newGame').click();
     await coast.locator('#walkStart').click();
     await coast.keyboard.down('ArrowUp');
     await coast.waitForTimeout(1200);
@@ -417,7 +421,8 @@ async function main() {
     const lobby = await browser.newPage({ viewport: { width: 1024, height: 700 } });
     lobby.on('pageerror', e => errors.push(e.message));
     await lobby.goto(url);
-    await lobby.locator('#begin').click();
+    await lobby.locator('#newGame').click();
+    await lobby.locator('#driveStart').click();
     await lobby.keyboard.press('Escape');
     const hotelSave = await lobby.evaluate(() =>
       JSON.parse(localStorage.getItem('unbound-save-1'))
@@ -569,6 +574,7 @@ async function main() {
           { x: npc.x, z: npc.z }
         );
         await page.goto(url);
+        await page.locator('#newGame').click();
         await page.locator('#walkStart').click();
         await page.evaluate(() => window.step(3));
         // Set up a nearby observer before input, keeping takeover, visibility and dispatch on the live game path.
@@ -634,6 +640,7 @@ async function main() {
         { x: room.x, z: room.z }
       );
       await page.goto(url);
+      await page.locator('#newGame').click();
       await page.locator('#walkStart').click();
       await page.keyboard.press('e');
       await page.keyboard.down('ArrowUp');
@@ -765,7 +772,8 @@ async function main() {
     });
     m.on('pageerror', e => errors.push(e.message));
     await m.goto(url);
-    await m.locator('#begin').tap();
+    await m.locator('#newGame').tap();
+    await m.locator('#driveStart').tap();
     await m.locator('#touch [data-cmd="car"]').tap();
     await m.waitForFunction(() => document.querySelector('#unit').textContent === 'ON FOOT');
     await m.locator('#miniButton').tap();

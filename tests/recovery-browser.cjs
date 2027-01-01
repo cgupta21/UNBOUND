@@ -28,6 +28,7 @@ async function checks(browser) {
         return set.apply(this, args);
       };
     });
+    await p.locator('#newGame').click();
     await p.locator('#walkStart').click();
     await p.keyboard.press('j');
     await p.locator('[data-job=buoy]').click();
@@ -43,6 +44,7 @@ async function checks(browser) {
     await p.evaluate(() =>
       localStorage.setItem('unbound-save-1', JSON.stringify({ v: 1, money: 875 }))
     );
+    await p.locator('#newGame').click();
     await p.locator('#skylineStart').click();
     await p.keyboard.press('f');
     assert.equal((await p.snapshot()).money, 875);
@@ -52,7 +54,8 @@ async function checks(browser) {
     await test('H-02 original protected until archived ' + raw, async p => {
       await p.evaluate(raw => localStorage.setItem('unbound-save-1', raw), raw);
       await p.reload();
-      await p.locator('#begin').click();
+      await p.locator('#newGame').click();
+      await p.locator('#driveStart').click();
       await p.keyboard.press('Escape');
       assert.equal(await p.evaluate(() => localStorage.getItem('unbound-save-1')), raw);
       assert.match(await warning(p), /unreadable|unsupported/i);
@@ -136,7 +139,8 @@ async function checks(browser) {
           throw new DOMException('full', 'QuotaExceededError');
         };
       });
-      await p.locator('#begin').tap();
+      await p.locator('#newGame').tap();
+      await p.locator('#driveStart').tap();
       assert.match(await warning(p), /not saved/i);
       await p.locator('#jobCard').tap();
       await p.locator('[data-job=relay]').tap();

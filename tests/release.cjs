@@ -98,7 +98,8 @@ async function mobile(browser, engine) {
     isMobile: engine !== 'firefox',
     viewport: { width: 390, height: 844 },
   });
-  await p.locator('#begin').tap();
+  await p.locator('#newGame').tap();
+  await p.locator('#driveStart').tap();
   await p.waitForFunction(() => !!window.qa);
   console.log('Touch fullscreen', await fullscreen(p));
   await p.locator('#touchLights').tap();
@@ -141,7 +142,8 @@ async function mobile(browser, engine) {
     deviceScaleFactor: 3,
     viewport: { width: 390, height: 844 },
   });
-  await dense.locator('#begin').tap();
+  await dense.locator('#newGame').tap();
+  await dense.locator('#driveStart').tap();
   await dense.waitForFunction(() => !!window.qa && world.width === 585 && world.height === 1266);
   await dense.locator('[data-cmd=pause]').tap();
   const paused = await dense.snapshot();
@@ -169,7 +171,8 @@ async function desktop(browser) {
   const key = k => p.keyboard.press(k),
     down = k => p.keyboard.down(k),
     up = k => p.keyboard.up(k);
-  await p.locator('#begin').click();
+  await p.locator('#newGame').click();
+  await p.locator('#driveStart').click();
   await p.waitForFunction(() => !!window.qa);
   const audio = await p.evaluate(() => !!(window.AudioContext || window.webkitAudioContext));
   assert.equal(

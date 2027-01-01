@@ -61,7 +61,7 @@ module.exports = async function gameplay(browser, url) {
     await page.keyboard.down('w');
     await page.waitForTimeout(800);
     await page.keyboard.up('w');
-    assert.equal(await page.locator('#speed').innerText(), '000');
+    assert.equal(await page.locator('#speed').innerText(), '0');
     await key('Escape');
     const heli = s.cars.findIndex(c => c.heli);
     Object.assign(s.player, { x: -85, z: 49, h: 0, car: heli });
@@ -69,6 +69,7 @@ module.exports = async function gameplay(browser, url) {
     await start(s);
     await key('Escape');
     await page.locator('[data-ui=title]').click();
+    await page.locator('#newGame').click();
     await page.locator('#walkStart').click();
     assert.equal((await snapshot()).player.car, heli);
     await page.waitForFunction(() =>

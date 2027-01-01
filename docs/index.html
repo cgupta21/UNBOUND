@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#182426" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -9 60 60'%3E%3Crect y='-9' width='60' height='60' rx='12' fill='%23101d2d'/%3E%3Cpath fill='%238bf1db' d='M6 23a24 24 0 0 1 48 0Z M5 26h50v3H5z M9 32h42v3H9z M16 38h28v2H16z'/%3E%3C/svg%3E"
+    />
     <title>UNBOUND | Open World</title>
     <style>
       * {
@@ -17,7 +22,7 @@ body {
   overflow: hidden;
   background: #222833;
   color: #fff2d6;
-  font-family: 'Bahnschrift', 'Segoe UI', sans-serif;
+  font-family: 'Segoe UI', sans-serif;
 }
 button {
   font: inherit;
@@ -48,9 +53,6 @@ button:hover {
 }
 #shade {
   pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(25, 29, 43, 0.72), rgba(38, 35, 51, 0.24) 41%, transparent 70%),
-    linear-gradient(0deg, rgba(27, 31, 39, 0.36), transparent 26%);
 }
 header {
   position: absolute;
@@ -75,7 +77,7 @@ header {
 .brand svg {
   width: 43px;
   height: 33px;
-  color: #ffce8a;
+  color: var(--mint);
 }
 .topbuttons {
   display: flex;
@@ -88,7 +90,7 @@ header {
 .touchActions button,
 .pad button {
   border: 1px solid #fff3ce55;
-  background: #263336bf;
+  background: var(--glass);
   border-radius: 7px;
   padding: 9px 13px;
 }
@@ -105,7 +107,7 @@ header {
   align-items: center;
   gap: 2px;
   height: 16px;
-  color: #f6c87b;
+  color: var(--mint);
 }
 .soundbars i {
   width: 2px;
@@ -121,13 +123,6 @@ header {
 .soundbars i:nth-child(4) {
   height: 15px;
 }
-.hero {
-  position: absolute;
-  left: 7vw;
-  top: 50%;
-  transform: translateY(-42%);
-  max-width: 72vw;
-}
 .eyebrow,
 small,
 #roadName {
@@ -139,38 +134,11 @@ small,
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #ffd296;
-}
-.eyebrow b {
-  height: 2px;
-  width: 34px;
-  background: currentColor;
-}
-h1 {
-  font:
-    italic 900 clamp(78px, min(10.8vw, 17vh), 168px)/0.73 Georgia,
-    'Times New Roman',
-    serif;
-  letter-spacing: -0.095em;
-  margin: 31px 0 28px -0.045em;
-  text-shadow:
-    0 3px #443f49,
-    0 10px 20px #22213445;
-}
-h1 span {
-  display: block;
-  color: #ffbf8c;
-  margin-left: 0.12em;
+  color: var(--mint);
 }
 p {
   line-height: 1.5;
 }
-.hero p {
-  font-size: clamp(15px, 1.3vw, 21px);
-  text-shadow: 0 1px 5px #252534;
-  margin: 0 0 24px;
-}
-.heroactions,
 .dialogactions {
   display: flex;
   gap: 10px;
@@ -185,7 +153,7 @@ p {
   font-weight: 700;
 }
 .major {
-  background: #ffcf89;
+  background: var(--mint);
   color: #2c3234;
 }
 .major span {
@@ -195,35 +163,6 @@ p {
 .ghost {
   border: 1px solid #f8e9cf66;
   background: #263336a6;
-}
-.location {
-  position: absolute;
-  bottom: 5.5vh;
-  right: 4.5vw;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-shadow: 0 2px 5px #28303e;
-}
-.location i {
-  width: 16px;
-  height: 16px;
-  border: 2px solid #ffcf89;
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-}
-.location small,
-.location strong {
-  display: block;
-}
-.location small {
-  color: #ffce94;
-  margin-bottom: 3px;
-}
-.location strong {
-  font:
-    italic 22px Georgia,
-    serif;
 }
 .playing {
   display: none !important;
@@ -259,13 +198,13 @@ body.live .brand svg {
 #status {
   position: absolute;
   top: 65px;
-  left: 26px;
+  left: 24px;
   display: flex;
   align-items: center;
   gap: 9px;
-  background: #203030d9;
-  border-radius: 4px;
-  padding: 7px 10px;
+  background: var(--glass);
+  border-radius: 8px;
+  padding: 9px 12px;
   font-size: 13px;
   font-weight: 600;
 }
@@ -274,17 +213,17 @@ body.live .brand svg {
   padding-left: 9px;
 }
 #money {
-  color: #ffdc91;
+  color: var(--mint);
 }
 #jobCard {
   position: absolute;
-  top: 74px;
+  top: 65px;
   right: 24px;
   width: 225px;
   text-align: left;
-  background: #1c2e30e8;
+  background: var(--glass);
   border: 0;
-  border-left: 3px solid #efbb76;
+  border-left: 3px solid var(--pink);
   padding: 12px 15px;
   border-radius: 3px 6px 6px 3px;
   box-shadow: 0 4px 18px #1b25252b;
@@ -294,7 +233,7 @@ body.live .brand svg {
   display: block;
 }
 #jobCard strong {
-  font-size: 17px;
+  font-size: 16px;
   margin: 5px 0;
 }
 #jobCard small {
@@ -306,9 +245,9 @@ body.live .brand svg {
 #mapDock {
   position: absolute;
   bottom: 25px;
-  left: 25px;
+  left: 24px;
   width: clamp(134px, 14.5vw, 215px);
-  background: #20302fe8;
+  background: var(--glass);
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid #edddc270;
@@ -340,44 +279,146 @@ body.live .brand svg {
   font-size: 10px;
   letter-spacing: 0.15em;
 }
+/* Shared movement / vehicle instrument */
 #speedBox {
   position: absolute;
-  right: 27px;
-  bottom: 28px;
+  right: 24px;
+  bottom: 25px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  text-shadow:
-    0 2px 8px #202a2d,
-    0 0 3px #202a2d;
+  gap: 13px;
+  padding: 13px 16px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  color: var(--ivory);
+  font-family: 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 16px #09112530;
 }
-#speedBox strong {
-  font:
-    italic 800 clamp(46px, 6vw, 85px)/0.95 Georgia,
-    serif;
-  letter-spacing: -0.07em;
+#speedBox .icon {
+  color: var(--mint);
+  width: 39px;
+  height: 39px;
+  padding: 6px;
+  background: #7eeed51a;
+  border-radius: 10px;
 }
-#speedBox div {
+.readout {
   display: grid;
-  gap: 3px;
+  grid-template-areas: 'speed unit gear' 'speed hint hint';
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 4px 7px;
 }
-#speedBox small {
-  color: #ffdc98;
+#speed {
+  grid-area: speed;
+  min-width: 3ch;
+  text-align: center;
+  font:
+    700 36px/1 'Segoe UI',
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+#unit {
+  grid-area: unit;
+  font-size: 10px;
+  color: var(--mint);
+  letter-spacing: 0.09em;
 }
 #gear {
-  width: max-content;
-  background: #243434c9;
-  border: 1px solid #d9cdb685;
-  border-radius: 3px;
-  padding: 1px 6px;
+  grid-area: gear;
+  justify-self: end;
+  font-weight: 800;
   font-size: 12px;
+  color: var(--pink);
+}
+#motionHint {
+  grid-area: hint;
+  font-size: 13px;
+  line-height: 1.15;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.onFoot .readout {
+  grid-template-areas: 'gear' 'hint';
+  grid-template-columns: auto;
+}
+.onFoot #speed {
+  display: none;
+}
+.onFoot #gear {
+  font-size: 17px;
+  line-height: 1;
+  justify-self: start;
+  color: var(--ivory);
+  letter-spacing: 0.03em;
+}
+.onFoot #unit {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.onFoot #motionHint {
+  color: #d6dfea;
+  font-weight: 500;
+}
+@media (any-pointer: coarse), (max-width: 680px) {
+  #speedBox {
+    right: max(12px, env(safe-area-inset-right));
+    padding: 9px 10px;
+    gap: 8px;
+  }
+  #speedBox .icon {
+    width: 28px;
+    height: 28px;
+    padding: 3px;
+  }
+  .readout {
+    grid-template-areas: 'speed unit gear' 'hint hint hint';
+    gap: 3px 5px;
+  }
+  #speed {
+    font-size: 21px;
+  }
+  #gear {
+    font-size: 11px;
+  }
+  #unit {
+    font-size: 9px;
+  }
+  .onFoot #gear {
+    font-size: 14px;
+  }
+  #motionHint {
+    font-size: 12px;
+  }
+}
+@media (max-width: 355px), (max-height: 480px) {
+  #speedBox {
+    padding: 6px;
+    gap: 5px;
+  }
+  #speedBox .icon {
+    width: 23px;
+    height: 23px;
+    padding: 1px;
+  }
+  #speed {
+    font-size: 18px;
+  }
+  .readout {
+    column-gap: 4px;
+  }
 }
 #context,
 #notification {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  background: #203033eb;
+  background: var(--glass);
   border-radius: 5px;
   text-align: center;
   padding: 9px 16px;
@@ -427,7 +468,7 @@ kbd {
   gap: 12px;
   font-size: 12px;
   text-shadow: 0 1px 4px #132323;
-  background: #263338aa;
+  background: var(--glass);
   border-radius: 5px;
   padding: 5px 9px;
 }
@@ -463,7 +504,7 @@ kbd {
   overflow: auto;
   border: 1px solid #edcea54d;
   border-radius: 12px;
-  background: #203333;
+  background: #142336;
   color: #f7ecd7;
   box-shadow: 0 20px 90px #10171966;
   padding: clamp(16px, 3vw, 30px);
@@ -592,6 +633,9 @@ button {
   user-select: none;
 }
 @media (any-pointer: coarse) {
+  body.live .topbuttons [data-cmd='car'] {
+    display: none !important;
+  }
   body.live #touch {
     display: flex !important;
     position: absolute;
@@ -621,34 +665,13 @@ button {
     bottom: 73px;
     width: 124px;
   }
-  #speedBox {
-    bottom: 77px;
-  }
   #context {
     bottom: 125px;
   }
-  .heroactions button {
-    min-height: 46px;
-  }
 }
 @media (max-width: 680px) {
-  .hero {
-    max-width: 90vw;
-    left: 7vw;
-    top: 56%;
-  }
-  .hero p {
-    font-size: 14px;
-    max-width: 280px;
-  }
   .eyebrow {
     font-size: 10px;
-  }
-  .location {
-    bottom: 3vh;
-  }
-  .location strong {
-    font-size: 17px;
   }
   body.live header {
     left: 12px;
@@ -675,9 +698,6 @@ button {
   #mapDock {
     left: 12px;
   }
-  #speedBox {
-    right: 14px;
-  }
   #notification {
     top: 34%;
   }
@@ -686,9 +706,6 @@ button {
   }
   .controls div {
     padding: 6px 0;
-  }
-  .location small {
-    font-size: 9px;
   }
   .brand {
     font-size: 12px;
@@ -699,10 +716,6 @@ button {
   }
   .job {
     gap: 7px;
-  }
-  .heroactions .major,
-  .heroactions .ghost {
-    padding: 11px 17px;
   }
   .shortcut {
     display: none;
@@ -732,19 +745,6 @@ button {
   vertical-align: middle;
 }
 @media (max-height: 520px) {
-  .hero {
-    top: 53%;
-  }
-  .hero h1 {
-    font-size: 66px;
-    margin: 16px 0;
-  }
-  .hero p {
-    margin-bottom: 10px;
-  }
-  .location {
-    bottom: 16px;
-  }
   #mapDock {
     width: 105px;
   }
@@ -754,49 +754,6 @@ button {
   .panelhead {
     margin-bottom: 8px;
   }
-}
-
-h1.unbound {
-  font:
-    italic 900 clamp(45px, 8.4vw, 136px)/0.95 Bahnschrift,
-    Arial,
-    sans-serif;
-  letter-spacing: -0.065em;
-  color: #ffdcaa;
-  margin: 20px 0 14px;
-}
-body.live header {
-  pointer-events: none;
-}
-.topbuttons button {
-  pointer-events: auto;
-}
-
-.brand svg,
-.eyebrow {
-  color: #74eddd;
-}
-h1.unbound {
-  color: #ffd5ea;
-  text-shadow:
-    2px 3px #9b427c,
-    4px 5px #385f79,
-    0 0 28px #ee5aa483;
-}
-.major {
-  background: #91edde;
-}
-.heroactions {
-  flex-wrap: wrap;
-}
-.hero p {
-  color: #fff1e4;
-}
-#jobCard {
-  border-left-color: #f783c5;
-}
-#panel {
-  background: #243541;
 }
 
 #arrest {
@@ -925,18 +882,6 @@ h1.unbound {
   padding: 5px 12px;
 }
 
-#speedBox strong {
-  font:
-    300 clamp(48px, 6.6vw, 88px)/0.92 'Segoe UI',
-    sans-serif;
-  letter-spacing: -0.075em;
-  font-variant-numeric: tabular-nums;
-}
-#speedBox {
-  border-bottom: 1px solid #fff6;
-  padding-bottom: 6px;
-}
-
 #touchLights[aria-pressed='true'] {
   color: #ffdf9a;
   border-color: #ffdf9a;
@@ -998,9 +943,6 @@ h1.unbound {
     font-size: 8px;
     padding: 3px;
   }
-  #speedBox strong {
-    font-size: 35px;
-  }
   #notification {
     top: 31%;
     max-width: 46vw;
@@ -1022,7 +964,7 @@ h1.unbound {
   max-width: min(31vw, 320px);
   padding: 7px 10px;
   font-size: 13px;
-  background: #203033eb;
+  background: var(--glass);
   color: #ffcf89;
   border-radius: 5px;
 }
@@ -1115,8 +1057,445 @@ h1.unbound {
     font-size: 8px;
     padding: 3px;
   }
-  #speedBox strong {
-    font-size: 35px;
+}
+@media (any-pointer: coarse) and (max-width: 540px) and (min-height: 568px) and (orientation: portrait) {
+  /* Let long job names and multi-line wanted states push notices down. */
+  body.live #hud {
+    display: grid !important;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    padding: 56px 12px calc(194px + env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+  #hud :is(#status, #jobCard, #mapDock, #messages) {
+    position: static;
+    transform: none;
+  }
+  #status,
+  #messages {
+    grid-column: 1/-1;
+  }
+  #messages {
+    justify-self: center;
+  }
+  #jobCard {
+    grid-area: 2/2;
+  }
+  #mapDock {
+    grid-area: 2/1;
+    align-self: start;
+    width: min(29vw, 114px);
+  }
+  #roadName {
+    display: none;
+  }
+}
+@media (max-height: 440px) {
+  #panel[data-view='starts'] {
+    padding: 12px 16px;
+  }
+  #panel[data-view='starts'] h2 {
+    font-size: 28px;
+    margin-top: 2px;
+  }
+  .starts {
+    gap: 6px;
+  }
+  .starts button {
+    padding: 8px 12px;
+  }
+  .starts small {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+  .starts strong {
+    font-size: 16px;
+  }
+}
+@media (max-width: 355px) {
+  body.live .brand {
+    gap: 4px;
+    font-size: 10px;
+  }
+  body.live .brand svg {
+    width: 24px;
+  }
+}
+/* Title screen */
+:root {
+  --mint: #8bf1db;
+  --pink: #ff92b9;
+  --ivory: #fff3dd;
+  --ink: #101d2d;
+  --glass: #112032ed;
+  --edge: #d9fffa38;
+}
+.icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+body:not(.live) .brand {
+  display: none;
+}
+body:not(.live) header {
+  justify-content: flex-end;
+}
+#shade {
+  background:
+    linear-gradient(90deg, #0c1227f2, #201833ad 29%, #2b193535 55%, transparent 77%),
+    linear-gradient(0deg, #0c142ad9, transparent 23%, transparent 78%, #26183c52);
+}
+.hero {
+  position: absolute;
+  inset: 0 0 0 max(7vw, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(26px, 5vh, 60px);
+  width: min(46vw, 78vh, 820px);
+}
+.mast .eyebrow {
+  color: var(--mint);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  font-size: clamp(11px, 1vw, 15px);
+  gap: 15px;
+}
+.mast .eyebrow svg {
+  width: 3.35em;
+  height: 2.45em;
+  color: var(--pink);
+}
+h1 {
+  margin: clamp(16px, 2.4vh, 36px) 0 0 -0.5%;
+  line-height: 0;
+}
+h1 svg {
+  width: 100%;
+  overflow: visible;
+}
+.mast p {
+  font:
+    500 clamp(16px, 1.45vw, 25px)/1.25 'Segoe UI',
+    sans-serif;
+  margin: clamp(10px, 1.6vh, 24px) 0 0;
+  letter-spacing: 0.035em;
+  color: var(--ivory);
+  text-shadow: 0 2px 8px #070718;
+}
+.mast em {
+  font-weight: 700;
+  color: #ffadcc;
+}
+.heroactions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, clamp(334px, 27vw, 470px));
+  gap: 10px;
+}
+.heroactions button,
+.starts button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border: 1px solid #f4edff4d;
+  background: #111b31ce;
+  border-radius: 10px;
+  min-height: 52px;
+  font:
+    600 clamp(15px, 1.1vw, 19px) 'Segoe UI',
+    sans-serif;
+  padding: 8px 18px;
+  color: var(--ivory);
+}
+.heroactions .icon,
+.starts .icon {
+  color: var(--mint);
+}
+.heroactions button:hover,
+.starts button:hover {
+  filter: none;
+  background: #25334a;
+  border-color: var(--mint);
+}
+#begin,
+#newGame {
+  grid-column: 1/-1;
+  font-size: clamp(18px, 1.45vw, 24px);
+  font-weight: 700;
+  min-height: clamp(54px, 7vh, 74px);
+}
+#begin,
+#begin[hidden] + #newGame {
+  background: var(--mint);
+  color: var(--ink);
+  border-color: transparent;
+  box-shadow: 0 6px 28px #69e3c51f;
+}
+#begin:hover,
+#begin[hidden] + #newGame:hover {
+  background: #b6ffeb;
+}
+#begin .icon,
+#begin[hidden] + #newGame .icon {
+  color: inherit;
+}
+.tail {
+  margin-left: auto;
+  width: 18px;
+}
+.location {
+  position: absolute;
+  bottom: max(5vh, env(safe-area-inset-bottom));
+  right: max(4.5vw, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ivory);
+  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0.15em;
+  text-shadow: 0 2px 5px #0c1128;
+}
+.location .icon {
+  color: var(--pink);
+  width: 18px;
+}
+#titleTime {
+  border-left: 1px solid #fff7;
+  padding-left: 12px;
+  color: var(--mint);
+}
+#panel:is([data-view='starts'], [data-view='settings']) {
+  width: min(466px, 100%);
+}
+.starts {
+  display: grid;
+  gap: 10px;
+}
+.starts button {
+  text-align: left;
+  padding-block: 17px;
+}
+.starts svg:first-child {
+  width: 30px;
+  height: 30px;
+}
+.starts #skylineStart svg:first-child {
+  color: var(--pink);
+}
+.starts strong {
+  font-size: 18px;
+}
+.starts small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: #d3dce4;
+  letter-spacing: 0;
+  margin-top: 4px;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--edge);
+}
+.setting button {
+  min-width: 86px;
+  padding: 8px 12px;
+}
+.setting button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--ink);
+}
+.setting button:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+.setting + .panelnote,
+.starts + .panelnote {
+  margin-top: 18px;
+}
+@media (min-width: 800px) and (min-height: 600px) and (pointer: fine) {
+  #panel:is([data-view='starts'], [data-view='settings']) {
+    width: 500px;
+  }
+  #panel[data-view='help'] {
+    width: 732px;
+  }
+  .panelhead {
+    margin-bottom: 22px;
+  }
+  .panelhead .eyebrow {
+    font-size: 11px;
+  }
+  .panelhead h2 {
+    letter-spacing: -0.035em;
+    margin-top: 7px;
+  }
+  .panelnote,
+  .starts small,
+  .job p,
+  .controls div {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .controls {
+    column-gap: 30px;
+    margin-bottom: 16px;
+  }
+  .controls div {
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .controls kbd {
+    font-size: 12px;
+    white-space: nowrap;
+    margin-right: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .heroactions button,
+  .starts button,
+  .tail {
+    transition:
+      background-color 0.18s,
+      border-color 0.18s,
+      transform 0.18s;
+  }
+  .heroactions button:hover,
+  .starts button:hover {
+    transform: translateY(-2px);
+  }
+  button:hover .tail {
+    transform: translateX(3px);
+  }
+  #titleScreen,
+  #panel {
+    animation: arrive 0.26s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+@media (max-height: 580px), (max-width: 740px) {
+  .hero {
+    gap: 20px;
+  }
+  .heroactions {
+    gap: 7px;
+  }
+  .heroactions button,
+  #begin,
+  #newGame {
+    min-height: 44px;
+    font-size: 15px;
+    padding: 7px 12px;
+    gap: 9px;
+  }
+  .heroactions .icon {
+    width: 18px;
+  }
+  .mast .eyebrow {
+    font-size: 10px;
+  }
+  .mast p {
+    font-size: 15px;
+  }
+  .location {
+    font-size: 11px;
+  }
+}
+@media (max-height: 400px) and (min-aspect-ratio: 9/10) {
+  .hero {
+    gap: 12px;
+    width: min(50vw, 88vh);
+  }
+  h1 {
+    margin-top: 8px;
+  }
+  .mast p {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+  .heroactions button {
+    justify-content: center;
+  }
+  .heroactions button:is(#newGame, #begin) {
+    justify-content: flex-start;
+  }
+}
+@media (max-aspect-ratio: 9/10) {
+  #shade {
+    background: linear-gradient(
+      #10162be8,
+      #20163688 24%,
+      transparent 43%,
+      transparent 56%,
+      #11162cba 74%,
+      #0c152afa
+    );
+  }
+  .hero {
+    inset: 0;
+    width: 100%;
+    padding: max(12vh, env(safe-area-inset-top)) 6vw max(11vh, env(safe-area-inset-bottom));
+    align-items: center;
+    justify-content: space-between;
+  }
+  .mast {
+    text-align: center;
+    width: min(100%, 60vh);
+  }
+  .mast .eyebrow {
+    justify-content: center;
+  }
+  .heroactions {
+    width: min(100%, 420px);
+  }
+  .heroactions button {
+    min-height: 50px;
+  }
+  .location {
+    left: 0;
+    right: 0;
+    justify-content: center;
+    bottom: max(3vh, env(safe-area-inset-bottom));
+  }
+  body:not(.live) header {
+    top: max(12px, env(safe-area-inset-top));
+  }
+}
+@media (max-aspect-ratio: 9/10) and (max-height: 670px) {
+  .hero {
+    padding: max(58px, 10vh, calc(env(safe-area-inset-top) + 46px)) 5vw
+      max(8vh, calc(env(safe-area-inset-bottom) + 30px));
+  }
+  .mast .eyebrow,
+  .mast p {
+    display: none;
+  }
+  .heroactions button {
+    min-height: 44px;
+  }
+  .location {
+    bottom: 1.5vh;
   }
 }
 
@@ -1132,6 +1511,43 @@ h1.unbound {
             d="M6 23a24 24 0 0 1 48 0Z M5 26h50v3H5z M9 32h42v3H9z M16 38h28v2H16z"
             fill="currentColor"
           />
+        </symbol>
+        <symbol id="walk" viewBox="0 0 24 24">
+          <circle cx="14" cy="4" r="2" />
+          <path d="m5 13 2-4 5-2 4 5 4 1m-8-6-2 8 5 3 1 4m-6-7-2 4-4 3" />
+        </symbol>
+        <symbol id="run" viewBox="0 0 24 24">
+          <circle cx="17" cy="4" r="2" />
+          <path d="m6 9 4-2 4 1 3 5 5-2m-8-3-5 7 6 2-3 5m-3-7-3 3-5-2" />
+        </symbol>
+        <symbol id="car" viewBox="0 0 24 24">
+          <path d="M3 17v-6l3-6h12l3 6v6zM3 11h18M5 17v2m14-2v2M6 14h2m8 0h2" />
+        </symbol>
+        <symbol id="bike" viewBox="0 0 24 24">
+          <circle cx="5" cy="16" r="4" />
+          <circle cx="19" cy="16" r="4" />
+          <path d="m5 16 5-7h6l-2-4h-3m5 4 3 7M4 8h4l3 7h3" />
+        </symbol>
+        <symbol id="boat" viewBox="0 0 24 24">
+          <path d="M4 18 2 12l10-3 10 3-3 6M6 11V6h12v5m-6-5V3m0 6v7M2 21l5-2 5 2 5-2 5 2" />
+        </symbol>
+        <symbol id="heli" viewBox="0 0 24 24">
+          <path d="M3 6 4 11l6 1 2-4h4q5 0 6 8H11L4 11m10-3V4M7 4h14m-9 12v4m6-4v4M9 20h12" />
+        </symbol>
+        <symbol id="arrows" viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m8-12 6 6-6 6" /></symbol>
+        <symbol id="pad" viewBox="0 0 24 24">
+          <path
+            d="M8 6h8q4-1 5 4l1 6q0 5-4 2l-3-3H9l-3 3q-4 3-4-2l1-6q1-5 5-4Z M6 11h4m-2-2v4m7-1h.1m2.9-2h.1"
+          />
+        </symbol>
+        <symbol id="sliders" viewBox="0 0 24 24">
+          <path d="M3 7h4m6 0h8M3 17h8m6 0h4" />
+          <circle cx="10" cy="7" r="3" />
+          <circle cx="14" cy="17" r="3" />
+        </symbol>
+        <symbol id="pinIcon" viewBox="0 0 24 24">
+          <path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0Z" />
+          <circle cx="12" cy="10" r="3" />
         </symbol>
       </defs>
     </svg>
@@ -1149,19 +1565,67 @@ h1.unbound {
     </header>
     <main id="titleScreen">
       <div class="hero">
-        <div class="eyebrow"><b></b> A COASTAL OPEN WORLD</div>
-        <h1 class="unbound">UNBOUND</h1>
-        <p>No Rules. No Limits. Your World.</p>
-        <div class="heroactions">
-          <button class="major" id="skylineStart">Sunset drive</button
-          ><button class="ghost" id="walkStart">Start on foot</button
-          ><button class="ghost" id="begin">Start driving <span>▶</span></button
-          ><button id="helpTitle" class="ghost">Controls</button>
+        <div class="mast">
+          <div class="eyebrow">
+            <svg aria-hidden="true"><use href="#sun" /></svg>A coastal open world
+          </div>
+          <h1 aria-label="UNBOUND">
+            <svg viewBox="0 0 508 106" aria-hidden="true">
+              <defs>
+                <linearGradient id="chrome" x2="0" y2="1">
+                  <stop stop-color="#fff7dc" />
+                  <stop offset=".52" stop-color="#fff3de" />
+                  <stop offset="1" stop-color="#ffb3cb" />
+                </linearGradient>
+                <g id="word" transform="translate(20 4) skewX(-12)" fill-rule="evenodd">
+                  <path
+                    id="letterU"
+                    d="M0 0h21v64q0 8 8 8h5q8 0 8-8V0h21v66q0 24-25 24H25Q0 90 0 66Z"
+                  />
+                  <path id="letterN" d="M69 0h23l21 47V0h20v90h-22L89 42v48H69Z" />
+                  <path
+                    d="M139 0h40q22 0 22 20v9q0 11-10 15 12 3 12 16v9q0 21-23 21h-41Zm21 17v19h12q8 0 8-7v-5q0-7-8-7Zm0 36v20h14q8 0 8-7v-6q0-7-8-7Z"
+                  />
+                  <path
+                    d="M232 0h15q25 0 25 24v42q0 24-25 24h-15q-24 0-24-24V24q0-24 24-24Zm5 18q-8 0-8 9v36q0 9 8 9h6q8 0 8-9V27q0-9-8-9Z"
+                  />
+                  <use href="#letterU" x="278" />
+                  <use href="#letterN" x="278" />
+                  <path
+                    d="M417 0h36q29 0 29 27v36q0 27-29 27h-36Zm21 18v54h11q12 0 12-12V30q0-12-12-12Z"
+                  />
+                </g>
+              </defs>
+              <use href="#word" y="9" fill="#412340" />
+              <use href="#word" y="5" fill="#e4538e" />
+              <use href="#word" fill="url(#chrome)" />
+            </svg>
+          </h1>
+          <p>No rules. No limits. <em>Your world.</em></p>
         </div>
+        <nav class="heroactions" aria-label="Main menu">
+          <button id="begin" hidden>
+            <svg class="icon" aria-hidden="true"><path fill="currentColor" d="M6 4v16l14-8Z" /></svg
+            >Continue Game<svg class="icon tail" aria-hidden="true"><use href="#arrows" /></svg>
+          </button>
+          <button id="newGame" aria-haspopup="dialog">
+            <svg class="icon" aria-hidden="true"><path d="M4 12h16M12 4v16" /></svg
+            ><span id="startLabel">New Game</span
+            ><svg class="icon tail" aria-hidden="true">
+              <use href="#arrows" />
+            </svg>
+          </button>
+          <button id="settingsTitle" aria-haspopup="dialog">
+            <svg class="icon" aria-hidden="true"><use href="#sliders" /></svg>Settings
+          </button>
+          <button id="helpTitle" aria-haspopup="dialog">
+            <svg class="icon" aria-hidden="true"><use href="#pad" /></svg>Controls
+          </button>
+        </nav>
       </div>
       <div class="location">
-        <i></i>
-        <div><small>ON LOCATION</small><strong id="titlePlace">Ocean Drive</strong></div>
+        <svg class="icon" aria-hidden="true"><use href="#pinIcon" /></svg
+        ><strong id="titlePlace">Ocean Drive</strong><span id="titleTime"></span>
       </div>
     </main>
     <section id="hud" class="playing" aria-label="Game dashboard">
@@ -1181,8 +1645,11 @@ h1.unbound {
         <div id="roadName">OCEAN DRIVE</div>
       </div>
       <div id="speedBox">
-        <strong id="speed">000</strong>
-        <div><small id="unit">KM/H</small><span id="gear">P</span></div>
+        <svg class="icon" aria-hidden="true"><use id="motionIcon" href="#car" /></svg>
+        <div class="readout">
+          <small id="unit">KM/H</small><span id="gear">P</span> <strong id="speed">0</strong
+          ><span id="motionHint"></span>
+        </div>
       </div>
       <div id="messages">
         <div id="saveWarning" role="alert"></div>
@@ -5499,6 +5966,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderLi
       _up = [0, 0, 0],
       _basis = [_right, _up, _forward],
       _out = { eye, right: _right, up: _up, forward: _forward, lens: 0.5, aspect: 1 };
+    const reduced =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
     let init = false,
       followH = 0,
       aspect = 1,
@@ -5546,26 +6015,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderLi
       if (!init) followH = ch;
       followH += angle(followH, ch) * Math.min(1, dt * 5.2);
       if (intro) {
-        const car = game.cars[0],
-          sx = car.x,
-          sz = car.z;
-        const k = Math.sin(performance.now() * 0.000085) * 0.65;
-        if (aspect < 0.85) {
-          _e[0] = sx - 4.3;
-          _e[1] = 2.3;
-          _e[2] = sz + 8.9;
-          _t[0] = sx;
-          _t[1] = 2.12;
-          _t[2] = sz - 5.4;
-        } else {
-          _e[0] = sx - 5.3 + k;
-          _e[1] = 2.12;
-          _e[2] = sz + 6.9;
-          _t[0] = sx + 0.6;
-          _t[1] = 2.16;
-          _t[2] = sz - 8.6;
-        }
-        lens = 0.49;
+        // Establishing shot over Ocean Drive. Keep the skyline clear even when
+        // a saved vehicle is parked inside an alley on the other side of town.
+        const portrait = aspect < 0.9;
+        const drift = reduced.matches ? 0 : Math.sin(performance.now() * 0.00012) * 0.22;
+        lens = portrait ? Math.max(0.53, 0.29 / aspect) : Math.max(0.49, 0.71 / aspect);
+        _e[0] = 6.25 + drift;
+        _e[1] = portrait ? 1.66 : 1.92;
+        _e[2] = portrait ? 56.4 : 55.2;
+        // Bias the car to the right on wide screens and centre it between
+        // the wordmark and actions on phones.
+        const yaw = portrait ? 0.327 : 0.4 + Math.atan(Math.min(0.5, aspect * lens * 0.46));
+        _t[0] = _e[0] - Math.tan(yaw) * 12;
+        _t[1] = portrait ? 0.65 : 2.15;
+        _t[2] = _e[2] - 12;
       } else if (v?.heli) {
         const yaw = followH,
           s = Math.sin(yaw),
@@ -6997,7 +7460,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
   window.addEventListener('keydown', e => {
     const dialog = getDialog();
     if (dialog && e.key === 'Tab') {
-      const bs = [...panel.querySelectorAll('button')];
+      const bs = [...panel.querySelectorAll('button:enabled')];
       if (!bs.length) return;
       if (e.shiftKey && (document.activeElement === bs[0] || document.activeElement === panel)) {
         e.preventDefault();
@@ -7171,6 +7634,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       engine,
       engineGain,
       audioOn = false,
+      autoStart = true,
       toggleId = 0,
       nextNote = 0,
       note = 0;
@@ -7186,6 +7650,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     function setSoundLabel() {
       $('soundText').textContent = audioOn ? 'Audio on' : 'Audio off';
       $('sound').setAttribute('aria-label', audioOn ? 'Turn audio off' : 'Turn audio on');
+      const setting = $('audioSetting');
+      if (setting) {
+        setting.setAttribute('aria-pressed', String(audioOn));
+        setting.textContent = audioOn ? 'On' : 'Off';
+      }
     }
 
     function toggle() {
@@ -7336,7 +7805,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         // Hidden tabs can stop scheduling frames before the next audio tick.
         if (master) master.gain.value = hidden ? 0 : 0.18;
       },
-      isInitialized: () => !!audioCtx,
+      start() {
+        if (!audioCtx && autoStart) toggle();
+      },
+      enabled: () => (audioCtx ? audioOn : autoStart),
+      toggleSetting() {
+        if (!audioCtx && autoStart) {
+          autoStart = false;
+          setSoundLabel();
+        } else toggle();
+      },
     };
   }
 
@@ -7684,6 +8162,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     saveManager,
     map,
     district,
+    audio,
+    startGame,
     onResumeTime,
   }) {
     const panel = $('panel'),
@@ -7709,6 +8189,88 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       opener = null;
     }
 
+    function refreshTitle(canContinue) {
+      $('begin').hidden = !canContinue;
+      $('startLabel').textContent = canContinue ? 'Choose Start' : 'New Game';
+      $('titleTime').textContent = clockLabel(getGame().clock);
+    }
+
+    function clockLabel(t) {
+      const hh = Math.floor(t);
+      return String(hh).padStart(2, '0') + ':' + String(Math.floor((t - hh) * 60)).padStart(2, '0');
+    }
+
+    function showStarts() {
+      const returning = !$('begin').hidden;
+      const choices = [
+        ['skylineStart', 'sun', 'Sunset Drive', 'Cruise through Skyline Heights at dusk.'],
+        [
+          'walkStart',
+          'walk',
+          'Start on Foot',
+          returning ? 'Explore from your current location.' : 'Step onto the sands of Coral Beach.',
+        ],
+      ];
+      if (!returning)
+        choices.push(['driveStart', 'car', 'Ocean Drive', 'Start behind the wheel by the hotel.']);
+      body.innerHTML =
+        '<div class="starts">' +
+        choices
+          .map(
+            ([id, icon, name, detail]) =>
+              '<button id="' +
+              id +
+              '" data-ui="start"><svg class="icon" aria-hidden="true"><use href="#' +
+              icon +
+              '"/></svg><span><strong>' +
+              name +
+              '</strong><small>' +
+              detail +
+              '</small></span><svg class="icon tail" aria-hidden="true"><use href="#arrows"/></svg></button>'
+          )
+          .join('') +
+        '</div>' +
+        (returning
+          ? '<p class="panelnote">These starts keep your progress and update your current save.</p>'
+          : '');
+    }
+
+    function showSettings() {
+      body.innerHTML =
+        '<div class="setting">Game audio<button class="ghost" id="audioSetting" aria-label="Game audio" data-ui="audio"></button></div>' +
+        '<div class="setting">Fullscreen<button class="ghost" id="screenSetting" aria-label="Fullscreen" data-ui="fullscreen"></button></div>' +
+        '<p class="panelnote" role="status">Menu motion follows your device’s reduced motion preference.</p>';
+      const sound = $('audioSetting');
+      sound.disabled = $('sound').disabled;
+      sound.setAttribute('aria-pressed', String(!sound.disabled && audio.enabled()));
+      sound.textContent = sound.disabled ? 'Unavailable' : audio.enabled() ? 'On' : 'Off';
+      syncFullscreen();
+    }
+
+    function syncFullscreen() {
+      const screen = $('screenSetting');
+      if (!screen) return;
+      screen.disabled = !document.fullscreenEnabled || !document.documentElement.requestFullscreen;
+      screen.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+      screen.textContent = screen.disabled
+        ? 'Unavailable'
+        : document.fullscreenElement
+          ? 'On'
+          : 'Off';
+    }
+    document.addEventListener('fullscreenchange', syncFullscreen);
+
+    async function toggleFullscreen() {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        if (getDialog() === 'settings')
+          body.querySelector('.panelnote').textContent = 'This browser blocked fullscreen.';
+      }
+      syncFullscreen();
+    }
+
     function show(which) {
       const game = getGame(),
         dialog = getDialog();
@@ -7727,12 +8289,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         jobs: ['COUNTY DISPATCH', 'Jobs'],
         map: ['UNBOUND', 'City map'],
         help: ['PLAYER GUIDE', 'Controls'],
+        starts: [
+          $('begin').hidden ? 'CHOOSE YOUR START' : 'CURRENT GAME',
+          $('startLabel').textContent,
+        ],
+        settings: ['PREFERENCES', 'Settings'],
         pause: ['UNBOUND', 'Paused'],
         garage: ['PALMA AUTO', 'Paint shop'],
       };
       $('panelTag').textContent = titles[which][0];
       $('panelTitle').textContent = titles[which][1];
       body.replaceChildren();
+      panel.dataset.view = which;
+      if (which === 'starts') showStarts();
+      if (which === 'settings') showSettings();
       if (which === 'talk') {
         const r = game.room,
           o = game.objective();
@@ -7906,6 +8476,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         return;
       }
       switch (b.dataset.ui) {
+        case 'audio':
+          audio.toggleSetting();
+          break;
+        case 'fullscreen':
+          toggleFullscreen();
+          break;
+        case 'start':
+          close();
+          startGame(b.id);
+          break;
         case 'archive':
           if (saveManager.archive()) close();
           else {
@@ -7946,16 +8526,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
           close();
           setMode('title');
           document.body.classList.remove('live');
-          $('begin').innerHTML = 'Continue game <span>▶</span>';
+          refreshTitle(true);
           setSaved({ ...game.save(), look: getLook() });
-          $('titlePlace').textContent = district(game.cars[0]);
+          $('begin').focus({ preventScroll: true });
           getRenderer().reset();
           break;
       }
     });
 
     $('closePanel').onclick = close;
-    $('helpTitle').onclick = () => show('help');
+    for (const [id, which] of [
+      ['helpTitle', 'help'],
+      ['newGame', 'starts'],
+      ['settingsTitle', 'settings'],
+    ]) {
+      $(id).onclick = () => {
+        $(id).focus({ preventScroll: true });
+        show(which);
+      };
+    }
     $('veil').addEventListener('click', e => {
       if (e.target === $('veil')) close();
     });
@@ -7980,6 +8569,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       time: $('time'),
       money: $('money'),
       alertState: $('alertState'),
+      speedBox: $('speedBox'),
+      motionHint: $('motionHint'),
+      motionIcon: $('motionIcon'),
       speed: $('speed'),
       unit: $('unit'),
       gear: $('gear'),
@@ -8002,6 +8594,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     let prevPinLeft = '';
     let prevPinTop = '';
     let prevPinText = '';
+    let prevMotion = '';
     let prevFlying = null;
     let prevLightsHidden = null;
     let prevLightsPressed = null;
@@ -8036,15 +8629,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         v = game.vehicle,
         o = game.objective(),
         dd = o ? Math.round(PC.dist(p, o)) : 0,
-        t = game.clock,
-        hh = Math.floor(t);
+        t = game.clock;
       const distName = district(p);
       setText(hud.district, distName);
       setText(hud.roadName, distName.toUpperCase());
-      setText(
-        hud.time,
-        String(hh).padStart(2, '0') + ':' + String(Math.floor((t - hh) * 60)).padStart(2, '0')
-      );
+      setText(hud.time, clockLabel(t));
       const alertHidden = !game.alert;
       if (alertHidden !== prevAlertHidden) {
         prevAlertHidden = alertHidden;
@@ -8060,19 +8649,59 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
             (game.air ? ' · AIR' : '') +
             (game.marine.length ? ' · MARINE' : '')
         );
-      setText(hud.speed, v ? String(Math.round(Math.abs(v.speed) * 3.6)).padStart(3, '0') : 'Foot');
-      setText(hud.unit, v ? 'KM/H' : 'ON FOOT');
+      const foot = !v;
+      const running = foot && getInput().isSprinting();
+      const icon = foot
+        ? running
+          ? 'run'
+          : 'walk'
+        : v.heli
+          ? 'heli'
+          : v.boat
+            ? 'boat'
+            : v.bike
+              ? 'bike'
+              : 'car';
+      if (icon !== prevMotion) {
+        hud.motionIcon.setAttribute('href', '#' + icon);
+        hud.speedBox.classList.toggle('onFoot', foot);
+        prevMotion = icon;
+      }
+      setText(hud.speed, foot ? '' : String(Math.round(Math.abs(v.speed) * 3.6)));
+      setText(hud.unit, foot ? 'ON FOOT' : 'KM/H');
       setText(
         hud.gear,
-        v
-          ? Math.abs(v.speed) < 0.35
-            ? 'P'
-            : v.speed < 0
-              ? 'R'
-              : 'D'
-          : getInput().isSprinting()
+        foot
+          ? running
             ? 'RUN'
             : 'WALK'
+          : v.heli
+            ? Math.round(v.alt) + ' m'
+            : Math.abs(v.speed) < 0.35
+              ? 'P'
+              : v.speed < 0
+                ? 'R'
+                : 'D'
+      );
+      setText(
+        hud.motionHint,
+        foot
+          ? running
+            ? 'Release to walk'
+            : coarseQuery.matches
+              ? 'Hold Sprint'
+              : 'Shift to sprint'
+          : v.heli
+            ? 'Helicopter'
+            : v.policeBoat
+              ? 'Police launch'
+              : v.boat
+                ? 'Speedboat'
+                : v.bike
+                  ? 'Motorcycle'
+                  : v.cruiser
+                    ? 'Cruiser'
+                    : 'Car'
       );
       setText(
         hud.jobType,
@@ -8090,7 +8719,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       );
       const isCoarse = coarseQuery.matches,
         use = isCoarse ? 'Use' : 'E',
-        entry = isCoarse ? 'Board' : 'F';
+        entry = isCoarse ? 'Board' : 'F',
+        board = isCoarse ? '<kbd>Board</kbd> ' : '<kbd>F</kbd> Board ';
       let prompt = '';
       const streetAction = game.prioritizeStreetObjective(o) && o.mode !== 'gate';
       const nearby = !v && !game.room ? game.nearestCar() : null;
@@ -8118,10 +8748,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
           : npc
             ? '<kbd>' + use + '</kbd> Talk to ' + npc.name
             : nearby
-              ? '<kbd>' +
-                entry +
-                '</kbd> ' +
-                (nearby.a ? 'Take NPC ' + (nearby.bike ? 'motorcycle' : 'car') : 'Board vehicle')
+              ? nearby.a
+                ? '<kbd>' + entry + '</kbd> Take NPC ' + (nearby.bike ? 'motorcycle' : 'car')
+                : board + 'vehicle'
               : '';
       }
       setText(hud.touchBoard, launch ? 'Take boat' : v ? 'Exit' : 'Board');
@@ -8147,7 +8776,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         document.body.classList.toggle('flying', flying);
       }
       if (v?.heli) {
-        setText(hud.gear, Math.round(v.alt) + ' m');
         prompt = isCoarse
           ? v.alt > 0.05
             ? 'Lower to land'
@@ -8158,7 +8786,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
       }
       if (!streetAction && (launch || (nearby?.boat && nearby === game.nearbyPatrolBoat())))
         prompt = '<kbd>' + entry + '</kbd> Take police launch';
-      if (!streetAction && nearby?.heli) prompt = '<kbd>' + entry + '</kbd> Board helicopter';
+      if (!streetAction && nearby?.heli) prompt = board + 'helicopter';
       const r = game.room || game.entrance();
       if (r && !streetAction) {
         if (game.room) {
@@ -8237,6 +8865,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
 
     return {
       panel,
+      refreshTitle,
       show,
       close,
       updateHud,
@@ -8275,8 +8904,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     input = null,
     graphicsLost = false;
 
-  if (PCSave.isValidSave(saved)) $('begin').innerHTML = 'Continue game <span>▶</span>';
-
   function district(p) {
     return p.x < -8
       ? 'Coral Beach'
@@ -8294,7 +8921,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
                   ? 'Marina Gardens'
                   : 'Palma District';
   }
-  $('titlePlace').textContent = district(game.cars[0]);
 
   const saveManager = PCSave.createSaveManager({
     getGame: () => game,
@@ -8358,17 +8984,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     getRenderer: () => renderer,
     saveManager,
     map,
+    audio,
+    startGame,
     district,
     onResumeTime: () => {
       last = performance.now();
     },
   });
 
+  ui.refreshTitle(PCSave.isValidSave(saved));
+
   // --- Start Controls ---
 
   function start(heading = game.player.h) {
     game.validateStart();
-    if (!audio.isInitialized()) audio.toggle();
+    audio.start();
     mode = 'play';
     document.body.classList.add('live');
     look = heading;
@@ -8384,7 +9014,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     saveManager.save();
   }
 
-  $('skylineStart').onclick = () => {
+  function startGame(choice) {
+    if (choice === 'driveStart') return start();
+    if (choice === 'walkStart') return walkStart();
     if (game.busted || (game.vehicle?.heli && game.vehicle.alt > 0.05)) {
       start();
       if (!game.busted) game.notify('Land before exiting', 'Hold C over clear ground.');
@@ -8393,12 +9025,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
     const ready = game.startSunset();
     start();
     if (ready) game.notify('Sunset drive', 'Skyline Heights');
-  };
+  }
 
   $('begin').onclick = () =>
     start(!game.vehicle && Number.isFinite(saved?.look) ? saved.look : game.player.h);
 
-  $('walkStart').onclick = () => {
+  function walkStart() {
     const ready = saveManager.resetOnFoot(saved);
     const failure = game.notice;
     start();
@@ -8412,7 +9044,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PCRenderCa
         ? 'Drag to walk. Tap Board beside a vehicle.'
         : 'WASD or arrows to walk · Shift to sprint · Enter to ride'
     );
-  };
+  }
 
   // --- Game Commands & Input Bindings ---
 

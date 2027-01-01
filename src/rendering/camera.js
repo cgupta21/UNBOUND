@@ -13,6 +13,8 @@ const PCRenderCamera = (() => {
       _up = [0, 0, 0],
       _basis = [_right, _up, _forward],
       _out = { eye, right: _right, up: _up, forward: _forward, lens: 0.5, aspect: 1 };
+    const reduced =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
     let init = false,
       followH = 0,
       aspect = 1,
@@ -60,26 +62,20 @@ const PCRenderCamera = (() => {
       if (!init) followH = ch;
       followH += angle(followH, ch) * Math.min(1, dt * 5.2);
       if (intro) {
-        const car = game.cars[0],
-          sx = car.x,
-          sz = car.z;
-        const k = Math.sin(performance.now() * 0.000085) * 0.65;
-        if (aspect < 0.85) {
-          _e[0] = sx - 4.3;
-          _e[1] = 2.3;
-          _e[2] = sz + 8.9;
-          _t[0] = sx;
-          _t[1] = 2.12;
-          _t[2] = sz - 5.4;
-        } else {
-          _e[0] = sx - 5.3 + k;
-          _e[1] = 2.12;
-          _e[2] = sz + 6.9;
-          _t[0] = sx + 0.6;
-          _t[1] = 2.16;
-          _t[2] = sz - 8.6;
-        }
-        lens = 0.49;
+        // Establishing shot over Ocean Drive. Keep the skyline clear even when
+        // a saved vehicle is parked inside an alley on the other side of town.
+        const portrait = aspect < 0.9;
+        const drift = reduced.matches ? 0 : Math.sin(performance.now() * 0.00012) * 0.22;
+        lens = portrait ? Math.max(0.53, 0.29 / aspect) : Math.max(0.49, 0.71 / aspect);
+        _e[0] = 6.25 + drift;
+        _e[1] = portrait ? 1.66 : 1.92;
+        _e[2] = portrait ? 56.4 : 55.2;
+        // Bias the car to the right on wide screens and centre it between
+        // the wordmark and actions on phones.
+        const yaw = portrait ? 0.327 : 0.4 + Math.atan(Math.min(0.5, aspect * lens * 0.46));
+        _t[0] = _e[0] - Math.tan(yaw) * 12;
+        _t[1] = portrait ? 0.65 : 2.15;
+        _t[2] = _e[2] - 12;
       } else if (v?.heli) {
         const yaw = followH,
           s = Math.sin(yaw),
