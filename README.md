@@ -1,72 +1,117 @@
+[![UNBOUND — No rules. No limits. Your world.](assets/social-preview.png)](https://cgupta21.github.io/UNBOUND/)
+
 # UNBOUND
 
-[![Tests](https://img.shields.io/badge/Tests-45%2F45%20passed-brightgreen)](docs/VERIFICATION.md)
-[![Build](https://img.shields.io/badge/Build-Verified-brightgreen)](docs/VERIFICATION.md)
-![Runtime Dependencies](https://img.shields.io/badge/Runtime%20Dependencies-0-blue)
-[![Deployment](https://img.shields.io/badge/Deployment-Live-brightgreen)](https://cgupta21.github.io/UNBOUND/)
-![WebGL](https://img.shields.io/badge/WebGL-Supported-blue)
-![Release Status](https://img.shields.io/badge/Release-Ready%20with%20limitations-yellow)
+**[Play in your browser](https://cgupta21.github.io/UNBOUND/)** · [Screenshots](#screenshots) · [Controls](#controls) · [Play offline](#play-offline) · [Development](#development)
 
-_No Rules. No Limits. Your World._
+Cruise down Ocean Drive at sunset, take a speedboat past Coral Beach or watch the lights come on in Skyline Heights from a helicopter. UNBOUND is a single-player, open-world game that runs in one HTML file.
 
-[Play UNBOUND in your browser](https://cgupta21.github.io/UNBOUND/)
+## Your first drive
 
-Explore a coastal city on foot, drive cars and motorcycles, pilot a helicopter, or take a speedboat out past the beach. Talk to locals inside the hotel and shops to start missions. Police can pursue you by road, air, and sea. Progress saves in the browser on the device where you play.
+Choose **New Game** and pick **Sunset Drive** for the skyline, **Start on Foot** for the beach or **Ocean Drive** for a car near the Palma Hotel.
+
+For a first job, start on **Ocean Drive**. Press **J** and accept **Last fare to the club**. Stop at the hotel marker and press **E** to pick up Sol. Drive her to Ocean Club in the same car and press **E** at the drop-off to earn **$180**.
+
+When you return, **Continue Game** resumes your save. **Choose Start** lets you change how you start while keeping your progress. It updates the same save slot.
+
+## Around the city
+
+- **Explore on foot or by vehicle.** Walk into shops, ride a motorcycle through traffic, fly above the towers or follow the shore by boat. Set a waypoint on the city map.
+- **Take on ten jobs.** Meet locals inside the hotel and shops, deliver records, salvage equipment from an offshore buoy or race through four gates in 90 seconds.
+- **Build a collection.** Find five hidden film rolls, keep the vehicles you acquire and spend your earnings on a respray at Palma Auto.
+- **Watch your wanted level.** Pursuits escalate across six stars. Police can follow on foot, set up roadblocks and pursue you by air or water.
+
+## Screenshots
+
+| Title screen                                                                                                                         | Coral Beach on foot                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [![New Game, Settings and Controls over Ocean Drive at sunset](assets/screenshots/landing.jpg)](assets/screenshots/landing.jpg)      | [![Walking along the sand between the water and the beachfront hotels](assets/screenshots/coastal-world.jpg)](assets/screenshots/coastal-world.jpg) |
+| **Driving through Palma District**                                                                                                   | **Motorcycle in Skyline Heights**                                                                                                                   |
+| [![A coral car heading toward the sunset on a palm-lined boulevard](assets/screenshots/driving.jpg)](assets/screenshots/driving.jpg) | [![A motorcycle headlight illuminating the road between high-rises at night](assets/screenshots/motorcycle.jpg)](assets/screenshots/motorcycle.jpg) |
+| **Helicopter above the coast**                                                                                                       | **Speedboat off Coral Beach**                                                                                                                       |
+| [![Helicopter flying over the beachfront helipad at dusk](assets/screenshots/helicopter.jpg)](assets/screenshots/helicopter.jpg)     | [![Pink speedboat following the shoreline in the evening sun](assets/screenshots/speedboat.jpg)](assets/screenshots/speedboat.jpg)                  |
+| **Six-star police pursuit**                                                                                                          | **Last fare to the club**                                                                                                                           |
+| [![Approaching a police roadblock outside Ocean Club](assets/screenshots/police-pursuit.jpg)](assets/screenshots/police-pursuit.jpg) | [![The passenger pickup marker outside the Palma Hotel with Sol waiting](assets/screenshots/missions.jpg)](assets/screenshots/missions.jpg)         |
 
 ## Controls
 
-| Action                                 | Key                |
-| -------------------------------------- | ------------------ |
-| Walk, drive, steer or fly forward      | WASD or arrow keys |
-| Board or exit a vehicle                | F or Enter         |
-| Talk, open doors or complete a handoff | E                  |
-| Sprint on foot                         | Shift              |
-| Climb or descend in the helicopter     | Space / C          |
-| Open map / jobs / controls             | M / J / H          |
-| Pause                                  | Esc                |
+| Action                                     | Keyboard                |
+| ------------------------------------------ | ----------------------- |
+| Move, accelerate, reverse or steer         | `W A S D` or arrow keys |
+| Sprint on foot                             | `Shift`                 |
+| Look left or right on foot                 | `Q` / `R`               |
+| Board or exit a vehicle                    | `F` or `Enter`          |
+| Brake                                      | `Space`                 |
+| Climb or descend in a helicopter           | `Space` / `C`           |
+| Talk, enter a building, collect or deliver | `E`                     |
+| Toggle headlights                          | `L`                     |
+| City map, jobs or controls                 | `M` / `J` / `H`         |
+| Pause or resume                            | `Esc`                   |
 
-Keyboard controls are the default on desktop: use W/S (or Up/Down arrows) for speed, A/D (or Left/Right arrows) to steer any vehicle symmetrically, and Space/C for helicopter altitude. Optional mouse steering is available by holding the primary mouse button and dragging left or right over the street view; releasing the button returns steering to neutral, and keyboard steering always takes priority. Press L or tap Lights on a touchscreen to switch your headlights on or off.
+**Mouse.** Drag the street view to look around on foot. In a vehicle, drag left or right to steer. Release to center the steering. Keyboard input takes priority.
 
-On touchscreens, drag the left joystick to walk, accelerate, reverse, or steer. Hold Sprint while walking. Tap Board beside a vehicle and Exit to get out. In a helicopter, hold Climb to take off and Lower to land before exiting. Drag the street view to look around on foot. A WebGL-capable browser is required.
+**Touch.** Drag the joystick to move or steer. Use the on-screen buttons to sprint, board, brake or exit. In a helicopter, hold **Climb** to take off and **Lower** to land before exiting. Tap the minimap to open the city map.
 
-## Source architecture
+## Play offline
 
-All handwritten source lives in **src/** with zero runtime dependencies and compiles via `node build.cjs` into identical standalone (**UNBOUND.html**) and GitHub Pages (**docs/index.html**) bundles:
+Download [UNBOUND.html](UNBOUND.html) using GitHub’s **Download raw file** button and open it in a WebGL-capable browser. The file contains the whole game. No server, package installation or network connection is required to play.
 
-- **Simulation**: `src/environment.js` (static city geometry, roads, docks, interiors), `src/collision.js` (spatial-grid collision and officer pathfinding), `src/vehicles.js` (car, motorcycle, boat, helicopter physics), `src/police.js` (wanted tiers 1–6, road/air/marine pursuit), `src/missions.js` (contracts, timers, film rolls), `src/npc.js` (traffic & pedestrian AI), `src/world.js` (`PC.Game` orchestrator & save/restore).
-- **Rendering**: `src/rendering/engine.js` (WebGL context, shaders, buffer/attribute cache), `src/rendering/lighting.js` (day/night, headlights, emergency bars), `src/rendering/camera.js` (chase, on-foot, title camera), `src/rendering/environment.js` & `src/rendering/vehicles.js` (procedural geometry), `src/render.js` (scene orchestrator).
-- **Application**: `src/input.js` (keyboard, pointer/mouse steering, touch joystick), `src/save.js` (`localStorage` persistence), `src/audio.js` (Web Audio engine, sirens, rotor, ambient), `src/map.js` (minimap & interactive city map), `src/ui.js` (HUD, dialogs, notifications), `src/app.js` (main loop & module wiring), `src/page.html`, `src/style.css`.
+**Saves stay in your browser.** Use the same profile and address to continue. The hosted game and a downloaded copy have separate storage. Local file storage varies by browser. Clearing site data removes progress, and blocking storage can prevent saving. Play in one tab at a time to avoid conflicting saves.
 
-## Local play and development
+## Browser compatibility
 
-Open **UNBOUND.html** for offline play (via `file://`). Edit the game files in **src/**, then rebuild both the offline edition and the Pages entry point with Node.js:
+The following Windows desktop browsers passed a Playwright smoke test on the [production build](https://github.com/cgupta21/UNBOUND/commit/645433f44875adf9b7e25b3c07c7e960a61f48fc). The standalone file matched the live HTML byte for byte.
+
+| Browser or engine      | Gameplay and save check | Web Audio API             |
+| ---------------------- | ----------------------- | ------------------------- |
+| Chromium 160           | Passed                  | Available                 |
+| Microsoft Edge 159     | Passed                  | Available                 |
+| Firefox 162            | Passed                  | Available                 |
+| Playwright WebKit 27.2 | Passed                  | Unavailable in this build |
+
+Each run opened Controls, started on Ocean Drive, drove and braked, exited the car, walked, opened the map and accepted a passenger job. After a reload, **Continue Game** restored the position and active objective. No uncaught page errors occurred.
+
+### Known limitations
+
+- WebGL is required. Software rendering and large fleets of acquired vehicles can reduce frame rates.
+- Touch controls have been tested in emulation. Physical phones, tablets and Apple Safari remain unverified.
+- Police navigation limits the work spent searching for a route. Officers can miss a path through unusually dense arrangements of vehicles.
+
+## Development
+
+Use Node.js 22 and npm from the repository root. The game has no runtime dependencies. Playwright and Prettier are development tools.
 
 ```sh
-npm install
-npm run format
-npm run format:check
+npm ci
 npm run build
-npm run test:world
+npm test
+npm run format:check
+```
+
+Edit [src/](src/) and rebuild before testing browser changes. [build.cjs](build.cjs) inlines the CSS and JavaScript into [the page template](src/page.html) and writes identical copies to [UNBOUND.html](UNBOUND.html) and [docs/index.html](docs/index.html).
+
+### Architecture
+
+| Layer              | How it works                                                                                                                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Simulation         | [The main loop](src/app.js) advances [the world](src/world.js) in fixed 1/120-second steps. [Vehicles](src/vehicles.js), [traffic and pedestrians](src/npc.js), [missions](src/missions.js) and [police](src/police.js) share the same world state. |
+| Geometry           | [City data](src/environment.js) defines roads, buildings, interiors and docks. [Collision](src/collision.js) and [placement](src/placement.js) handle clearance and movement.                                                                       |
+| Graphics and sound | [The renderer](src/render.js) combines [procedural WebGL geometry, cameras and lighting](src/rendering/). [Web Audio](src/audio.js) produces engine, rotor and siren sounds.                                                                        |
+| Player interface   | [Input](src/input.js) handles keyboard, mouse and touch. The [HUD and menus](src/ui.js), [map](src/map.js) and [local saves](src/save.js) use the current game state.                                                                               |
+
+### Browser tests
+
+`npm test` runs the simulation tests. `npm run test:all` runs them plus the desktop, mouse, mobile, map, fleet, skyline and chase suites. Local browser tests default to Microsoft Edge. To use Chromium instead, run `npx playwright install chromium`, then use the command for your shell.
+
+```sh
+# macOS or Linux
+UNBOUND_BROWSER=chromium npm run test:all
+```
+
+```powershell
+# Windows PowerShell
+$env:UNBOUND_BROWSER = 'chromium'
 npm run test:all
 ```
 
-Individual browser suites (`test:browser`, `test:mouse`, `test:mobile`, `test:map`, `test:fleet`, `test:skyline`, `test:chase`) run against Microsoft Edge locally and headless Chromium in CI (`CI=true` or `UNBOUND_BROWSER=chromium`).
-
-## Release verification
-
-The final integration gate passed **38/38 world tests** and **7/7 browser suites**, for **45/45 regression checks** with zero failures or skips. The standalone and GitHub Pages bundles are byte-identical.
-
-| Median wall time per 1,200 simulation ticks |     Before |  Release | Reduction |
-| ------------------------------------------- | ---------: | -------: | --------: |
-| Normal driving                              |   224.4 ms | 183.7 ms |     18.1% |
-| 100 vehicle takeovers                       | 1,400.0 ms | 432.4 ms |     69.1% |
-
-The stress fixture retained and restored all 110 vehicles. The earlier independent audit includes Playwright checks for Chromium, Edge, Firefox, and WebKit on Windows, plus a 15-minute hardware soak with WebGL recovery. See the [verification report](docs/VERIFICATION.md) for results, hardware details, and commands for the reproducible benchmark and soak scripts.
-
-## Deployment and limitations
-
-GitHub Pages serves **docs/index.html** from **main**. The GitHub Actions CI workflow runs by manual dispatch. Set `UNBOUND_PLAYWRIGHT` to override the Playwright module path.
-
-- UNBOUND requires WebGL. Software rendering can run substantially slower than hardware acceleration. The browser audit used emulated touch devices. Physical mobile devices and Apple Safari remain unverified.
-- Saves are local to the browser and site or file origin. The stale-tab guard preserves newer stored progress. Truly simultaneous LocalStorage writes can still race, and browser storage restrictions can prevent saving.
-- Large acquired fleets still add simulation and rendering cost. Acquired vehicles remain in the save as the fleet grows.
+GitHub Pages serves [docs/](docs/) from `main`. The [CI workflow](.github/workflows/ci.yml) runs by manual dispatch.
